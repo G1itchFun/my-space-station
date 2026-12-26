@@ -4,6 +4,24 @@
 
 Material changes are recorded per public release. Historical source filename suffixes are retained only for compatibility and provenance.
 
+## 1.1.1
+
+### Added
+- Eight fixed-position vector nozzle assemblies, synchronized attitude control and exhaust geometry trimmed against nearby obstacles.
+- Three-stage normal-aligned approach turns and reserved clearance space for docking.
+- Robotic fabric unpacking, deployment and inflatable enclosure installation with exact service and docking cutouts.
+- Core lighting zones and directional robot spot illumination, with no simulated beam in vacuum.
+- Offline browser-demo astronaut companion with six telemetry categories and pause, speed and incident-mode selection. Formal wallpaper remains UI-free by default.
+
+### Fixed
+- Redundant browser-storage checkpoints (primary/backup localStorage, sessionStorage, IndexedDB where available) reconcile to the newest credible progress, without rewinding. Host pause and document-hidden states stop rendering and suspend the optional bridge; resuming uses elapsed wall-clock time. Verified in a controlled host harness: 120 seconds paused, zero rendered frames during pause, progress resumed at 120.1 seconds, and installed modules increased from 1 to 7.
+- Clearance handling for approaching modules, enclosure panels, nozzle exhaust and robot illumination.
+- Preserve existing save key and compatibility, including unchanged native companion source.
+
+### Verification
+- Independent nozzle, approach, fabric clearance, robot light and companion tests; actual raster previews at 1920×1080 and 3840×2160.
+- Native Windows wallpaper-player execution and local headless browser execution were not verified; the latter lacked a local Chromium executable.
+
 ## 1.1.0 (2026-12-26)
 
 ### Added
