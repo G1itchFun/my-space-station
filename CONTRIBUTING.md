@@ -1,8 +1,8 @@
-# Contributing to Orbital Workshop
+# Contributing to My Space Station
 
 [简体中文](#参与贡献)
 
-Orbital Workshop is a long-term, community-driven project. All useful remixes, derivative projects, modules, alternative algorithms, performance improvements and bug fixes are welcome.
+My Space Station is a long-term, community-driven project. All useful remixes, derivative projects, modules, alternative algorithms, performance improvements and bug fixes are welcome.
 
 1. Fork the repository and work on a separate branch.
 2. Describe your change, motivation and verification in English. Screenshots or short recordings are helpful for visual changes. Additional translations are optional.
@@ -16,7 +16,7 @@ Commercial use and derivative projects are welcome under the GPLv3. Credit G1itc
 
 ## 参与贡献
 
-Orbital Workshop 是一个长期维护、社区共同参与的项目。欢迎有价值的二创、衍生项目、新舱段、替代算法、性能优化和错误修复。
+我的空间站（My Space Station）是一个长期维护、社区共同参与的项目。欢迎有价值的二创、衍生项目、新舱段、替代算法、性能优化和错误修复。
 
 1. Fork 仓库并建立独立分支。
 2. 使用英语说明改动、动机与验证结果。视觉改动建议附真实截图或短视频。其他语言翻译可自行选择。
