@@ -9,6 +9,7 @@
     "src/render/display.js",
     "src/models/station.js",
     "src/simulation/service.js",
+    "src/simulation/run-session.js",
     "src/simulation/save.js",
     "src/simulation/batch.js",
     "src/simulation/events.js",
