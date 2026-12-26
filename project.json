@@ -1,14 +1,26 @@
 {
-  "title": "Orbital Workshop 1.2.1",
+  "title": "My Space Station 1.2.1",
   "type": "web",
   "file": "index.html",
-  "description": "Offline procedural 3D wallpaper by G1itchFun. GPL-3.0-only. Optional local Orbit Pet integration.",
+  "description": "Offline procedural 3D wallpaper by G1itchFun. GPL-3.0-only. Optional local My Space Station Pet integration.",
   "preview": "preview.png",
   "general": {
     "properties": {
       "orbitpetbridge": {
         "order": 1,
-        "text": "Enable local Orbit Pet integration",
+        "text": "Enable local My Space Station Pet integration",
+        "type": "bool",
+        "value": false
+      },
+      "rebuildprepare": {
+        "order": 2,
+        "text": "Prepare rebuild / 准备重新建造（旧档保留）",
+        "type": "bool",
+        "value": false
+      },
+      "rebuildconfirm": {
+        "order": 3,
+        "text": "Confirm rebuild within 30s / 30秒内确认重新建造",
         "type": "bool",
         "value": false
       }

@@ -16,7 +16,7 @@ Commercial use and derivative projects are welcome under the GPLv3. Credit G1itc
 
 ## 参与贡献
 
-我的空间站（My Space Station）是一个长期维护、社区共同参与的项目。欢迎有价值的二创、衍生项目、新舱段、替代算法、性能优化和错误修复。
+My Space Station 是一个长期维护、社区共同参与的项目。欢迎有价值的二创、衍生项目、新舱段、替代算法、性能优化和错误修复。
 
 1. Fork 仓库并建立独立分支。
 2. 使用英语说明改动、动机与验证结果。视觉改动建议附真实截图或短视频。其他语言翻译可自行选择。
@@ -27,3 +27,6 @@ Commercial use and derivative projects are welcome under the GPLv3. Credit G1itc
 当你主动提交贡献以供项目合并时，即表示你按照项目的 GPL-3.0-only 许可证提供该贡献，并允许维护者依同一许可证纳入、修改和再分发。你保留自己贡献部分的版权，无需转让版权。请确认你有权提交该贡献，并保留已有版权及许可证声明。
 
 在 GPLv3 条款下欢迎商业用途和各类衍生项目。请注明 G1itchFun 及项目贡献者，并遵照许可证保留声明。详见[许可证](./LICENSE)和[版权声明](./COPYRIGHT)。
+
+
+Repository / 项目仓库: https://github.com/G1itchFun/my-space-station

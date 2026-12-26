@@ -1,6 +1,16 @@
 {
   "orbitpetbridge": {
-    "text": "Enable local Orbit Pet integration",
+    "text": "Enable local My Space Station Pet integration",
+    "type": "checkbox",
+    "value": false
+  },
+  "rebuildprepare": {
+    "text": "Prepare rebuild / 准备重新建造（旧档保留）",
+    "type": "checkbox",
+    "value": false
+  },
+  "rebuildconfirm": {
+    "text": "Confirm rebuild within 30s / 30秒内确认重新建造",
     "type": "checkbox",
     "value": false
   }
