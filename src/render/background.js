@@ -114,6 +114,10 @@ function buildAtlas(){
   return {world,cloud};
 }
 class OrbitBackground{
+  static rotationPeriod=MW/6.4;
+  static earthTurns(t){return t/OrbitBackground.rotationPeriod;}
+  static virtualSeconds(t){return Math.floor(OrbitBackground.earthTurns(t)*86400+1e-7);}
+  static elapsedText(s){return Math.floor(s/86400)+"天 "+Math.floor(s%86400/3600)+"时 "+Math.floor(s%3600/60)+"分";}
   static sunAt(t=0){
     const a=-.32+TAU*((t%90)/90);return [.94*Math.sin(a),.342,.94*Math.cos(a)];
   }
@@ -192,7 +196,7 @@ class OrbitBackground{
       if(!timed&&t===this.lastComposite)return;
     }
     this.lastComposite=t;if(timed)this.lastClock=clock;
-    const tick=Math.floor(t*30),qt=tick/30,raw=-50*MW/360+t*6.4,rawCloud=-50*MW/360+t*8.5+71,base=Math.floor(raw),baseCloud=Math.floor(rawCloud);
+    const tick=Math.floor(t*30),qt=tick/30,raw=-50*MW/360+OrbitBackground.earthTurns(t)*MW,rawCloud=-50*MW/360+t*8.5+71,base=Math.floor(raw),baseCloud=Math.floor(rawCloud);
     const shift=((base%MW)+MW)%MW,cshift=((baseCloud%MW)+MW)%MW,sf=Math.floor((raw-base)*256),cf=Math.floor((rawCloud-baseCloud)*256);
     const lightChanged=tick!==this.lastLightTick,textureChanged=shift!==this.lastShift||cshift!==this.lastCloudShift||sf!==this.lastShiftFraction||cf!==this.lastCloudFraction;
     if(lightChanged||textureChanged){
