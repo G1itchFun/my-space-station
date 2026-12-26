@@ -73,8 +73,8 @@ function open(opts={}){
  if(save?.setEventRateSwitch&&save.eventRateSwitch===null)save.setEventRateSwitch(rateSwitch);
  const events=makeEvents({history:save?.eventModes||opts.history,rateSwitch}),fetcher=typeof opts.fetch==='function'?opts.fetch:typeof global.fetch==='function'?global.fetch.bind(global):null,allowed=localContext()&&!!fetcher,manual=opts.manual===true;
  const pauseRate=save?.rate??1;
- let active=false,connected=false,generation=0,timer=null,busy=false,telemetryBusy=false,lastTelemetry=-Infinity,failures=0,last=null,command={seq:0,speed:speeds.includes(pauseRate)?pauseRate:1,paused:pauseRate===0,eventMode:events.modeAt(Math.floor(Math.max(0,time())/step)+1)};
- const schedule=()=>{if(!active||manual||timer!==null||!global.setTimeout)return;timer=global.setTimeout(()=>{timer=null;void poll()},Math.min(8000,1000*2**Math.min(3,failures)))};
+ let active=false,connected=false,suspended=false,generation=0,timer=null,busy=false,telemetryBusy=false,lastTelemetry=-Infinity,failures=0,last=null,command={seq:0,speed:speeds.includes(pauseRate)?pauseRate:1,paused:pauseRate===0,eventMode:events.modeAt(Math.floor(Math.max(0,time())/step)+1)};
+ const schedule=()=>{if(!active||suspended||manual||timer!==null||!global.setTimeout)return;timer=global.setTimeout(()=>{timer=null;void poll()},Math.min(8000,1000*2**Math.min(3,failures)))};
  function applyMode(mode){if(events.setMode(mode,Math.max(0,time())/step)){if(save?.setEventModes)save.setEventModes(events.history);return true}return false}
  function apply(c){
   if(!validCommand(c))return false;
@@ -96,7 +96,7 @@ function open(opts={}){
   on=on===true&&allowed;if(on===active)return active;
   active=on;generation++;connected=false;failures=0;last=null;lastTelemetry=-Infinity;
   if(timer!==null){global.clearTimeout?.(timer);timer=null}
-  if(active){if(!manual&&!busy)void poll()}else restoreNormal();
+  if(active){if(!suspended&&!manual&&!busy)void poll()}else restoreNormal();
   return active
  }
  async function request(path,opt={}){
@@ -117,7 +117,7 @@ function open(opts={}){
   finally{if(timeout!==null)global.clearTimeout?.(timeout)}
  }
  async function poll(){
-  if(!active||busy)return false;busy=true;const g=generation;
+  if(!active||suspended||busy)return false;busy=true;const g=generation;
   try{
    const res=await request('/command',{method:'GET'});
    if(!active||g!==generation)return false;
@@ -130,7 +130,7 @@ function open(opts={}){
   finally{busy=false;schedule()}
  }
  async function notify(event){
-  if(!active||!connected||!eventsAllowed.includes(event))return false;
+  if(!active||suspended||!connected||!eventsAllowed.includes(event))return false;
   try{const response=await request('/event',{method:'POST',headers:{'Content-Type':'text/plain'},body:event});return response.status===204}catch{return false}
  }
  async function telemetry(snapshot){
@@ -144,7 +144,7 @@ function open(opts={}){
  }
  if(opts.enabled===true&&allowed)setEnabled(true);
  else if(save?.controlled||events.history.length)restoreNormal();
- return {events,poll,notify,telemetry,setEnabled,get enabled(){return active},get connected(){return connected},get available(){return allowed},get command(){return {...command}},close(){setEnabled(false)}}
+ return {events,poll,notify,telemetry,setEnabled,suspend(on){on=on===true;if(suspended===on)return;suspended=on;generation++;if(timer!==null){global.clearTimeout?.(timer);timer=null}if(suspended){connected=false;}else if(active&&!manual&&!busy){void poll();}},get suspended(){return suspended},get enabled(){return active},get connected(){return connected},get available(){return allowed},get command(){return {...command}},close(){setEnabled(false)}}
 }
 global.OrbitBridge={open,makeEvents,validCommand,telemetryForm};
 })(window);
