@@ -1,0 +1,7 @@
+{
+  "orbitpetbridge": {
+    "text": "Enable local Orbit Pet integration",
+    "type": "checkbox",
+    "value": false
+  }
+}

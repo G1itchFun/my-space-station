@@ -1,8 +1,18 @@
 {
-  "title": "Orbital Workshop 1.0.0",
+  "title": "Orbital Workshop 1.1.0",
   "type": "web",
   "file": "index.html",
-  "description": "Offline procedural 3D space-station wallpaper by G1itchFun. Version 1.0.0. Licensed GPL-3.0-only.",
+  "description": "Offline procedural 3D space-station wallpaper by G1itchFun. Licensed GPL-3.0-only. Orbit Pet integration is disabled by default.",
   "preview": "preview.png",
-  "version": "1.0.0"
+  "general": {
+    "properties": {
+      "orbitpetbridge": {
+        "order": 1,
+        "text": "Enable local Orbit Pet integration",
+        "type": "bool",
+        "value": false
+      }
+    }
+  },
+  "version": "1.1.0"
 }

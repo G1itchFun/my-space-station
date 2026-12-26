@@ -1,0 +1,6 @@
+tests/artifacts/
+companion/*.exe
+companion/*.obj
+companion/pet-tests
+__pycache__/
+node_modules/
