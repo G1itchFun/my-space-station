@@ -1,6 +1,6 @@
 (function(global){
 'use strict';
-const S=3.2,J=S/2,E=S+J,D=1.62,BASE=S+D,R=.42,HR=.12,HEM=.065,STEPS=5,memo=new Map(),cornerMemo=new Map();
+const S=3.2,J=S/2,E=S+J,D=1.62,BASE=S+D,R=.72,HR=.12,HEM=.065,STEPS=5,memo=new Map(),cornerMemo=new Map();
 const addr=(u,v,w)=>[u,v,w].join(','),grid=x=>Math.round(Number(x)/S);
 const faces=[{a:0,s:1,u:2,v:1,n:'right'},{a:0,s:-1,u:2,v:1,n:'left'},{a:1,s:1,u:0,v:2,n:'top'},{a:1,s:-1,u:0,v:2,n:'bottom'},{a:2,s:1,u:0,v:1,n:'front'},{a:2,s:-1,u:0,v:1,n:'rear'}];
 function records(src){
@@ -16,6 +16,22 @@ function occupancy(src,removedId){
  for(const m of records(src))if(m.id!==removedId)occ.set(addr(grid(m.x),grid(m.y),grid(m.z)),m);
  return occ;
 }
+const rootSliceMemo=new Map();
+function installedRootSlice(m,f,full=false){
+ const b=m?.worldBounds;if(!b?.lo||!b?.hi||![m.x,m.y,m.z].every(Number.isFinite))return null;
+ const aligned=(m.axis||'x')===['x','y','z'][f.a]&&(m.direction<0?-1:1)===f.s&&grid([m.x,m.y,m.z][f.a])===f.s*2&&Math.abs(grid([m.x,m.y,m.z][f.u]))<=1&&Math.abs(grid([m.x,m.y,m.z][f.v]))<=1;const low=BASE-.01,high=BASE+(full||!aligned?.86:.34),n0=f.s>0?b.lo[f.a]:-b.hi[f.a],n1=f.s>0?b.hi[f.a]:-b.lo[f.a];
+ if(n0>=high||n1<=low||b.lo[f.u]>E+.55||b.hi[f.u]<-E-.55||b.lo[f.v]>E+.55||b.hi[f.v]<-E-.55)return false;
+ const bay=m.type==='robotBay',axis=m.axis||'x',direction=m.direction<0?-1:1;
+ if(bay&&(!global.OrbitRobotBay?.make||!['x','z'].includes(axis)))return null;
+ if(!bay&&(!global.OrbitModels?.makeOriented||!global.OrbitModels?.types?.includes(m.type)||!['x','y','z'].includes(axis)))return null;
+ const actual=Number.isInteger(m.coverLevel)&&m.coverLevel>=1&&m.coverLevel<=3?[m.coverLevel]:[1,2,3];const key=[m.type,Number(m.id)%2,axis,direction,m.x,m.y,m.z,f.n,full?'full':'root',actual.join(',')].join(':');
+ if(rootSliceMemo.has(key))return rootSliceMemo.get(key);
+ const pos=[m.x,m.y,m.z],dir=axis==='x'?[direction,0,0]:[0,0,direction],c=dir[2],sn=dir[0],lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+ const clip=(poly,limit,side)=>{const out=[];if(!poly.length)return out;for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],x=(a[f.a]*f.s-limit)*side,y=(b[f.a]*f.s-limit)*side;if(x>=0)out.push(a);if((x>=0)!==(y>=0)){const t=x/(x-y);out.push(a.map((v,j)=>v+(b[j]-v)*t));}}return out;};
+ const raws=bay?[global.OrbitRobotBay.make('empty')]:actual.map(l=>global.OrbitModels.makeOriented(m.type,Number(m.id)||0,l,(direction<0?'-':'')+axis));
+ for(const raw of raws)for(let i=0;i<raw.length;i+=27){const p=[i,i+9,i+18].map(k=>bay?[raw[k]*c+raw[k+2]*sn+pos[0],raw[k+1]+pos[1],-raw[k]*sn+raw[k+2]*c+pos[2]]:[raw[k]+pos[0],raw[k+1]+pos[1],raw[k+2]+pos[2]]);for(const q of clip(clip(p,low,1),high,-1))for(let j=0;j<3;j++){lo[j]=Math.min(lo[j],q[j]);hi[j]=Math.max(hi[j],q[j]);}}
+ const result=Number.isFinite(lo[0])?{lo,hi}:false;if(rootSliceMemo.size>=512)rootSliceMemo.delete(rootSliceMemo.keys().next().value);rootSliceMemo.set(key,result);return result;
+}
 function cellsFor(occ,active,f){
  const cells=new Map(),holes=[];
  for(const [key,m] of occ){
@@ -23,23 +39,23 @@ function cellsFor(occ,active,f){
  const p=key.split(',').map(Number);
  if(Math.max(...p.map(Math.abs))>1||p[f.a]!==f.s)continue;
  const u=p[f.u],v=p[f.v],q=p.slice();q[f.a]+=f.s;
- const neighbor=occ.get(addr(...q))||active.get(addr(...q)),b=neighbor?.worldBounds;
- if(neighbor){
+ const installed=occ.get(addr(...q)),neighbor=installed||active.get(addr(...q)),section=installed?installedRootSlice(installed,f):null,b=section===false?null:section||neighbor?.worldBounds;
+ if(neighbor&&section!==false){
  if(b?.lo&&b?.hi){
- const relief=f.n==='right'&&neighbor.type==='storage'&&q[0]===2&&q[1]===0&&q[2]===0?.105:0,margin=.022+relief;
+ const relief=!section&&f.n==='right'&&neighbor.type==='storage'&&q[0]===2&&q[1]===0&&q[2]===0?.105:0,margin=.022+relief;
  holes.push([b.lo[f.u]-margin,b.hi[f.u]+margin,b.lo[f.v]-margin,b.hi[f.v]+margin]);
  }
- else holes.push([u*S-.60,u*S+.60,v*S-.60,v*S+.60]);
+ else if(installed)holes.push([u*S-.60,u*S+.60,v*S-.60,v*S+.60]);
  }
  cells.set(addr(u,v),{u,v});
  }
  return {f,cells,holes};
 }
-function value(u,v){return .055+.018*Math.sin(u*1.22+v*.42)+.014*Math.cos(v*1.55-u*.21)+.009*Math.sin(u*2.6-v*.7);}
+function value(u,v){return .160+.018*Math.sin(u*1.22+v*.42)+.014*Math.cos(v*1.55-u*.21)+.009*Math.sin(u*2.6-v*.7);}
 function envelope(V,u,v){
- const q=Math.max(0,1-(u/E)**2)*Math.max(0,1-(v/E)**2),d=Math.min(1,...V.holes.map(r=>Math.min(1,dist2(u,v,r)/.72)));
+ const q=Math.max(0,1-(u/E)**2)*Math.max(0,1-(v/E)**2),d=Math.min(1,...V.holes.concat(V.support||[]).map(r=>Math.min(1,dist2(u,v,r)/.86)));
  const fade=d*d*(3-2*d);
- return value(u,v)+.185*q**.8*fade;
+ return value(u,v)+.420*q**.72*fade;
 }
 function rounded(u,v){
  const ax=Math.abs(u),ay=Math.abs(v),q=E-R;
@@ -47,15 +63,7 @@ function rounded(u,v){
  const x=ax-q,y=ay-q,d=Math.hypot(x,y);
  return d<=R?[u,v]:[Math.sign(u)*(q+x*R/d),Math.sign(v)*(q+y*R/d)];
 }
-function shade(u,v,hem,plane){
- const k=.021*Math.sin(u*.83+v*.54)+.016*Math.cos(v*1.25-u*.32)+.006*Math.sin(u*2.6-v*.7)-(hem?.035:0);
- let c=[.47,.63,.82];
- if(u<-3.52&&v>-3.52&&v<3.52)c=[.16,.43,.83];
- if(u>2.56&&u<3.9&&v<-3.52)c=[.39,.64,.91];
- if((plane==='front'||plane==='right'||plane==='rear')&&u>.3&&u<1.7&&v>3.52)c=[.24,.50,.84];
- if((plane==='top'||plane==='bottom'||plane==='left')&&u>.3&&u<1.7&&v<-3.52)c=[.24,.50,.84];
- return c.map(x=>x+k);
-}
+function shade(){return [36/255,81/255,184/255];}
 function boundsRecords(src,removedId){
  const list=[];
  function push(v,dir=null){
@@ -63,13 +71,14 @@ function boundsRecords(src,removedId){
  if(Array.isArray(v)){for(const m of v)push(m,dir);return;}
  if(v&&Array.isArray(v.modules)){for(const m of v.modules)push(m,v.vector||dir);return;}
  const b=v?.worldBounds;
- if(v?.id!==removedId&&b?.lo&&b?.hi)list.push({lo:b.lo.slice(),hi:b.hi.slice(),dir});
+ if(v?.id!==removedId&&b?.lo&&b?.hi)list.push({lo:b.lo.slice(),hi:b.hi.slice(),dir,record:v});
  }
  push(src);return list;
 }
-function rectsFor(all,f,moving){
- const lo=BASE+.002,hi=BASE+.48,rects=[];
- for(const b of all){
+function rectsFor(all,f,moving,full=false){
+ const lo=BASE+.002,hi=BASE+.86,rects=[];
+ for(const original of all){
+ const slice=moving?null:installedRootSlice(original.record,f,full);if(slice===false)continue;const b=slice||original;
  const a=f.s>0?b.lo[f.a]:-b.hi[f.a],z=f.s>0?b.hi[f.a]:-b.lo[f.a],d=moving?(b.dir?.[f.a]||0)*f.s:0;
  if(!(d>0?a<hi:d<0?z>lo:a<hi&&z>lo))continue;
  const r=[b.lo[f.u]-.022,b.hi[f.u]+.022,b.lo[f.v]-.022,b.hi[f.v]+.022];
@@ -88,7 +97,9 @@ function tri(data,p,q,r,col,axis,sign){
  for(const v of [p,q,r])data.push(...v,...n.map(x=>x/l),...col);
 }
 function build(V){
- const {f,cells,holes,rects,key}=V,data=[],p0=[0,0,0],has=(u,v)=>cells.has(addr(u,v));
+ const {f,cells,holes,rects,key}=V,data=[],rimData=[],p0=[0,0,0],has=(u,v)=>cells.has(addr(u,v));
+ const available=(u,v)=>has(grid(u),grid(v))&&Math.abs(u)<=E&&Math.abs(v)<=E&&!rects.some(r=>u>r[0]&&u<r[1]&&v>r[2]&&v<r[3])&&!holes.some(r=>dist2(u,v,r)<HR);
+ function rim(p,q,col){const inner=v=>{const a=v.slice();a[f.a]=f.s*.018;return a;},a=inner(p),b=inner(q);for(const t of [[q,p,a],[q,a,b]]){const n=normal(...t),l=Math.hypot(...n);if(l<1e-10)continue;for(const x of t)rimData.push(...x,...n.map(v=>v/l),...col);}}
  p0[f.a]=f.s*BASE;
  const point=(u,v)=>{const [a,b]=rounded(u,v),p=[0,0,0];p[f.a]=f.s*envelope(V,a,b);p[f.u]=a;p[f.v]=b;return p;};
  const flip=normal(point(0,0),point(0,1),point(1,1))[f.a]*f.s<0;
@@ -104,9 +115,10 @@ function build(V){
  const col=shade(ox+xm,oy+ym,outer,f.n),a=point(ox+x0,oy+y0),b=point(ox+x0,oy+y1),c=point(ox+x1,oy+y1),d=point(ox+x1,oy+y0);
  if(flip){tri(data,a,c,b,col,f.a,f.s);tri(data,a,d,c,col,f.a,f.s);}
  else{tri(data,a,b,c,col,f.a,f.s);tri(data,a,c,d,col,f.a,f.s);}
+ const e=1e-5,edges=[[a,b,ox+x0-e,oy+ym],[b,c,ox+xm,oy+y1+e],[c,d,ox+x1+e,oy+ym],[d,a,ox+xm,oy+y0-e]];for(const [p,q,u,v] of edges)if(!available(u,v))rim(flip?q:p,flip?p:q,col);
  }
  }
- return {key,data:new Float32Array(data),pos:p0,rotationY:0,covered:[...cells.values()],face:f.n,axis:f.a,sign:f.s};
+ return {key,data:new Float32Array(data),rimData:new Float32Array(rimData),pos:p0,rotationY:0,covered:[...cells.values()],face:f.n,axis:f.a,sign:f.s};
 }
 function handles(V){
  const {f,cells,holes,rects}=V,key=V.key+':handles';
@@ -128,7 +140,7 @@ function handles(V){
  if(locations.length>=2)break;
  if(!cells.has(addr(grid(u),grid(v)))||locations.some(p=>Math.hypot(p[0]-u,p[1]-v)<3))continue;
  const r=[u-.43,u+.43,v-.24,v+.24];
- if([...rects,...holes.map(r=>[r[0]-HR,r[1]+HR,r[2]-HR,r[3]+HR])].some(q=>q[0]<r[1]&&q[1]>r[0]&&q[2]<r[3]&&q[3]>r[2]))continue;
+ if([...rects,...(V.support||[]),...holes.map(r=>[r[0]-HR,r[1]+HR,r[2]-HR,r[3]+HR])].some(q=>q[0]<r[1]&&q[1]>r[0]&&q[2]<r[3]&&q[3]>r[2]))continue;
  const h=envelope(V,u,v),c=locations.length?[.18,.22,.28]:[.39,.64,.91],base=[.33,.35,.39];
  box(u-.38,u-.21,v-.105,v+.105,h-.026,h+.016,base);box(u+.21,u+.38,v-.105,v+.105,h-.026,h+.016,base);
  box(u-.31,u-.23,v-.07,v+.07,h,h+.12,c);box(u+.23,u+.31,v-.07,v+.07,h,h+.12,c);box(u-.31,u+.31,v-.07,v+.07,h+.105,h+.16,c);
@@ -154,7 +166,7 @@ function lamps(V,grip){
  if(locations.length>=limit)break;
  const gu=grid(u),gv=grid(v);
  if(!cells.has(addr(gu,gv))||Math.abs(u-gu*S)+.87>J||Math.abs(v-gv*S)+.29>J||Math.abs(u)+.87>E-R||Math.abs(v)+.29>E-R||locations.some(p=>Math.hypot(p[0]-u,p[1]-v)<2.7))continue;
- const r=[u-.87,u+.87,v-.29,v+.29],occupied=[...rects,...holes.map(r=>[r[0]-HR,r[1]+HR,r[2]-HR,r[3]+HR]),...grip.locations.map(q=>[q[0]-.5,q[0]+.5,q[1]-.3,q[1]+.3])];
+ const r=[u-.87,u+.87,v-.29,v+.29],occupied=[...rects,...(V.support||[]),...holes.map(r=>[r[0]-HR,r[1]+HR,r[2]-HR,r[3]+HR]),...grip.locations.map(q=>[q[0]-.5,q[0]+.5,q[1]-.3,q[1]+.3])];
  if(occupied.some(q=>q[0]<r[1]&&q[1]>r[0]&&q[2]<r[3]&&q[3]>r[2]))continue;
  const h=envelope(V,u,v),housing=[.23,.27,.31],lens=locations.length&&f.n==='front'?[.7,.89,.99]:[.57,.85,.99];
  box(u-.78,u+.78,v-.15,v+.15,h-.023,h+.035,housing);
@@ -217,7 +229,7 @@ function cornerCap(sign,all,installed,incoming){
  }
  faceArc(0,1,2);edgeArc(0,2,1);faceArc(2,0,1);edgeArc(2,1,0);faceArc(1,2,0);edgeArc(1,0,2);
  if(loop.length>2&&Math.hypot(...loop[0].map((x,j)=>x-loop.at(-1)[j]))<1e-7)loop.pop();
- const tip=sign.map(s=>s*(E+.066)),mask=[];
+ const tip=sign.map(s=>s*(E+.150)),mask=[];
  function hit(a,b,c){
  const lo=a.map((x,j)=>Math.min(x,b[j],c[j])),hi=a.map((x,j)=>Math.max(x,b[j],c[j]));
  return obstacles.some(o=>lo.every((x,j)=>Math.min(hi[j],o.hi[j])-Math.max(x,o.lo[j])>1e-5));
@@ -240,20 +252,29 @@ function cornerCap(sign,all,installed,incoming){
  const item={key,data:new Float32Array(data),pos:[0,0,0],rotationY:0,covered:[],wrap:true,corner:true};
  memo.set(key,item);cornerMemo.set(ck,item);if(cornerMemo.size>128)cornerMemo.delete(cornerMemo.keys().next().value);return item;
 }
+const adjacentGateMemo=new Map();
+function adjacentSegments(installed,removedId,incoming){
+ if(!global.OrbitCoreAdjacentWrap?.segments)return [];
+ const ids=new Set(records(incoming).map(m=>m.id)),boxes=boundsRecords(incoming,removedId).map(b=>{const lo=b.lo.slice(),hi=b.hi.slice();for(let j=0;j<3;j++){if(b.dir?.[j]>.5)hi[j]=1e4;else if(b.dir?.[j]<-.5)lo[j]=-1e4;}return {lo,hi};}),target=[];
+ for(const d of global.OrbitCoreAdjacentWrap.segments(installed,removedId,incoming)){if(ids.has(d.moduleId))continue;const near=boxes.filter(b=>d.clearanceVolumes.some(q=>q.lo.every((x,j)=>Math.min(q.hi[j],b.hi[j])-Math.max(x,b.lo[j])>1e-6)));if(!near.length){target.push(d);continue;}
+ const k=d.key+':'+near.map(b=>b.lo.concat(b.hi).join(',')).sort().join(';');let clear=adjacentGateMemo.get(k);if(clear===undefined){clear=!!global.OrbitCoverPorts?.actualClear([d],near);if(adjacentGateMemo.size>=256)adjacentGateMemo.delete(adjacentGateMemo.keys().next().value);adjacentGateMemo.set(k,clear);}if(clear)target.push(d);
+ }
+ return target;
+}
 function make(installed,removedId=null,incoming=[]){
  const occ=occupancy(installed,removedId),act=occupancy(incoming,removedId),out=[],b=boundsRecords(installed,removedId),a=boundsRecords(incoming,removedId);
  const all=faces.map(f=>{
- const V=cellsFor(occ,act,f);V.rects=[...rectsFor(b,f,false),...rectsFor(a,f,true)];
- V.key='core-cover-v120:'+f.n+':'+[...V.cells.keys()].sort().join(';')+':'+stamp(V.rects)+':'+stamp(V.holes);return V;
+ const V=cellsFor(occ,act,f);V.rects=[...rectsFor(b,f,false),...rectsFor(a,f,true)];V.support=rectsFor(b,f,false,true);
+ V.key='core-cover-v120:'+f.n+':'+[...V.cells.keys()].sort().join(';')+':'+stamp(V.rects)+':'+stamp(V.holes)+':'+stamp(V.support);return V;
  });
  for(const V of all){
  if(!V.cells.size)continue;
  if(!memo.has(V.key))memo.set(V.key,build(V));
- const item=memo.get(V.key);if(item.data.length)out.push(item);const grip=handles(V);if(grip.data.length)out.push(grip);const light=lamps(V,grip);if(light.data.length)out.push(light);
+ const item=memo.get(V.key);if(item.data.length)out.push(item);if(item.rimData?.length)out.push({key:'core-cover-v120:wrap:rim:'+V.f.n+':'+V.key,data:item.rimData,pos:item.pos,rotationY:0,covered:[],face:V.f.n,axis:V.f.a,sign:V.f.s,wrap:true,rim:true});const grip=handles(V);if(grip.data.length)out.push(grip);const light=lamps(V,grip);if(light.data.length)out.push(light);
  }
  for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++)if(all[i].f.a!==all[j].f.a){const q=wrap(all[i],all[j]);if(q)out.push(q);}
  for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1]){const q=cornerCap([x,y,z],all,b,a);if(q)out.push(q);}
- if(memo.size>256){const live=new Set(out.map(x=>x.key));for(const k of memo.keys()){if(memo.size<=256)break;if(!live.has(k))memo.delete(k);}}
+ out.push(...adjacentSegments(installed,removedId,incoming));if(memo.size>256){const live=new Set(out.map(x=>x.key));for(const k of memo.keys()){if(memo.size<=256)break;if(!live.has(k))memo.delete(k);}}
  return out;
 }
 global.OrbitCoreCover={make};
