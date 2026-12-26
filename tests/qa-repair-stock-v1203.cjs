@@ -1,0 +1,12 @@
+'use strict';
+const assert=require('node:assert/strict');
+global.window=global;require('../src/simulation/repair-stock.js');
+const data=new Map(),storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)},key='repair-stock-qa',make=()=>OrbitRepairStock.create({storage,storageKey:key});
+let x=make();const service={type:'storage',cycle:11},route=slot=>({safe:true,type:'storage',slot,goal:[1,2,3]});
+assert.equal(x.state().available,0);assert(!x.observe(service,5,route(5),false));assert(!x.observe(service,5,{...route(5),safe:false},true));
+for(let i=5;i>=0;i--)assert(x.observe(service,i,route(i),true));assert.equal(x.state().delivered,16);assert(x.observe(service,0,route(0),true));assert.equal(x.state().delivered,16);
+const m={id:10,x:7,y:0,z:0,type:'hab'},source={id:8,x:6,y:0,z:0,type:'storage'},other={id:12,x:9,y:0,z:0,type:'storage'},ctx={records:[m,source,other]},fleet={workFace:a=>a.id===12?{point:[9,0,0],outward:[1,0,0]}:null},input={ctx,records:ctx.records,fleet,availableGlobalKits:1},task={id:'fault-11-10',kits:1};
+assert.equal(x.reserve(task,m,{...input,availableGlobalKits:0}),null);assert.equal(x.reserve(task,m,{...input,fleet:{workFace:()=>null}}),null);let r=x.reserve(task,m,input);assert.equal(r.sourceModuleId,12);assert.equal(r.reservedKits,1);assert.equal(x.used,1);assert.deepEqual(x.reserve(task,m,input),r);assert.equal(x.used,1);
+x=make();assert.equal(x.used,1);assert.deepEqual(x.get(task.id),r);assert(x.observe({type:'storage',cycle:13},5,route(5),true));assert(!x.observe(service,3,route(3),true));assert.equal(x.state().delivered,18);
+const saved=data.get(key);data.set(key,'corrupt');x=make();assert.equal(x.used,1);assert.equal(x.state().available,17);data.set(key+':backup','corrupt');data.set(key,'corrupt');x=make();assert.equal(x.state().blocked,true);assert.equal(x.reserve({id:'fault-invalid',kits:1},m,input),null);
+console.log(JSON.stringify({pass:true,sixSlots:16,uniqueReceipt:r.sourceId,sharedAvailableEnforced:true,actualStorageFaceRequired:true,legacyUnknownInventory:0,backupRecovery:true,corruptFailsClosed:true,fixtureRoute:'explicit test fixture; production route proof separate'}));
