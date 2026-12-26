@@ -1,6 +1,6 @@
-# Orbit Pet R2 — native Windows x64 desktop pet
+# My Space Station Pet R2 — native Windows x64 desktop pet
 
-Extract and run **OrbitPet.exe** for English, or **GuidaoChongwu_OrbitPet.exe** for Chinese. Close the older pet or the other edition first; do not run both simultaneously. No installation, administrator privileges, SDK or PowerShell required.
+Extract and run **MySpaceStationPet.exe** for English, or **WoDeKongJianZhan_Pet.exe** for Chinese. Close the older pet or the other edition first; do not run both simultaneously. No installation, administrator privileges, SDK or PowerShell required.
 
 R2 replaces the light, clipped Win32 controls with a compact dark navy pixel-style panel. Each edition shows a single language and uses actual text measurements and per-monitor DPI sizing. Click the pet to open or close the panel; drag the pet to move it. The panel X closes only the panel. To quit the application, right-click its astronaut icon in the Windows notification area (including the hidden-icons area) or right-click the pet and choose **Exit pet**. The panel Exit button also closes the process. No auto-start or resident background process is added.
 
@@ -15,3 +15,9 @@ The pet now starts stationary by default. Idle animation and manual dragging rem
 1.2.1: shows the current wallpaper construction elapsed time (days/hours/minutes) from the actual save via negotiated telemetry/v2. Older versions retain the original nine-field telemetry and show no elapsed value. No reset control or reset endpoint is available. Windows execution still needs testing.
 
 The construction-speed controls offer 1×, 2× and 4× only. Old 0.25×/0.5× commands safely normalize to 1× without resetting the station. The underlying formal wallpaper time unit is unchanged.
+
+## Reset and rebuild (private test)
+
+Only a single connected, reset-capable wallpaper enables this button. The native desktop pet button and default-No confirmation authorize the reset; Wallpaper Engine does not need a second dialog. The wallpaper must recheck a fresh one-use bridge challenge before committing a new run. The previous run is retained. The desktop pet neither deletes saves nor writes the clock. Multiple clients, stale targets or expiry prevent reset. The pet reports success only for a matched committed result. Legacy and third-party commands cannot initiate a reset. Native Windows and Wallpaper Engine runtime still require validation.
+
+This unauthenticated loopback protocol checks freshness, target and confirmed queue, not the native service identity. A malicious process impersonating the local service requires separate authenticated pairing to defeat.

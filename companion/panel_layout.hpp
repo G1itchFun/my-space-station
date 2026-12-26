@@ -5,8 +5,8 @@
 #include <string>
 #include <vector>
 namespace orbitpanel{
-constexpr int Width=308,Height=346;
-constexpr int Speed=100,Mode=110,Pause=120,Bridge=121,Close=122,Exit=123,Walk=124,CopyKey=126;
+constexpr int Width=308,Height=379;
+constexpr int Speed=100,Mode=110,Pause=120,Bridge=121,Close=122,Exit=123,Walk=124,CopyKey=126,Reset=127;
 struct Rect{int x=0,y=0,w=0,h=0;bool contains(int X,int Y)const{return X>=x&&Y>=y&&X<x+w&&Y<y+h;}};
 struct Button{int id;Rect rect;};
 struct Layout{double scale=1;int width=Width,height=Height;Rect status;Rect statusDot;Rect metrics[7],keys[7],values[7],meters[7];Rect speedLabel,eventLabel;std::vector<Button> buttons;};
@@ -20,6 +20,7 @@ inline Layout make(int dpi,int maxW,int maxH){
  a.eventLabel=r(12,230,284,16);for(int i=0;i<4;i++)a.buttons.push_back({Mode+i,r(10+i*73,248,69,26)});
  a.buttons.push_back({Pause,r(10,280,93,26)});a.buttons.push_back({Walk,r(107,280,93,26)});a.buttons.push_back({Bridge,r(204,280,94,26)});
  a.buttons.push_back({CopyKey,r(10,312,142,25)});a.buttons.push_back({Exit,r(156,312,142,25)});
+ a.buttons.push_back({Reset,r(10,344,288,26)});
  return a;
 }
 inline int hit(const Layout& l,int x,int y){for(const auto&b:l.buttons)if(b.rect.contains(x,y))return b.id;return 0;}

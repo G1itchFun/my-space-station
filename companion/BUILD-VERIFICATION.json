@@ -2,82 +2,99 @@
   "version": "1.2.1",
   "architecture": "Windows x64 PE32+ GUI",
   "nativeWindowsRuntimeTested": false,
-  "compiler": "verified Debian MinGW GCC 14 POSIX",
+  "compiler": "Debian snapshot MinGW GCC 14 POSIX, recovered signed packages",
   "tests": {
     "spriteParserCORS": "192 states PASS",
-    "DPI": "16 cases 208 nonoverlap targets",
+    "DPI": "16 cases 224 nonoverlap targets",
     "speed": "1/2/4 only, old speed values normalize to 1 PASS",
     "elapsed": "v1/v2 PASS",
-    "crossProtocol": "actual JS new and old C++ parser PASS, paused requests 0"
+    "crossProtocol": "actual JS new and old C++ parser PASS, paused requests 0",
+    "reset": "C++ offer/verify/receipt challenge, proof, target/stale/conflict/expiry/replay; late verify then independent receipt window; JS-C++ parser exchange with host callback fixture, no external reset command",
+    "brand": "Both localized Windows x64 GUI executables recompiled; UTF-16 branded window/menu/dialog/tooltip strings; same local control and reset protocol"
   },
   "files": {
-    "GuidaoChongwu_OrbitPet.exe": {
-      "bytes": 1013077,
-      "sha256": "221eea8a936f061e825056f6721e71e7712ff2fe292c6eef90fb956dfaad18a2"
+    "LICENSE.txt": {
+      "bytes": 667,
+      "sha256": "7470e0e28bf2e50e0df03fe328cba7d766820f7c2becf7ca4faa0cc1495a0d99"
     },
-    "OrbitPet.exe": {
-      "bytes": 1013077,
-      "sha256": "4ee5daf2d9162013443319c5ebb6371ceab5ee0353bd389d953e5cca75af9549"
+    "MySpaceStationPet.exe": {
+      "bytes": 1023895,
+      "sha256": "360a5bc6b26e1e32eede0eee6c59bc34d0febf68cd245e4e5a8ae8df2b3d98c5"
     },
-    "orbit_pet.cpp": {
-      "bytes": 26533,
-      "sha256": "7dbd5113c06d54dfd59dd0eb1fa9ae9bfaff6730399b72120098dbf31562c500"
+    "WoDeKongJianZhan_Pet.exe": {
+      "bytes": 1023895,
+      "sha256": "bb95aa80a38b2770da1ccbc582348d4b4d460fed1e84e05af9783ce61c2835f1"
     },
-    "pet_core.hpp": {
-      "bytes": 17551,
-      "sha256": "7c89daadade7645229a7e7986bf499a9c4fb056c6c93bceb022823167806728a"
+    "README.md": {
+      "bytes": 3987,
+      "sha256": "f18b0b527680ac228b1a21329c2787eb21797a5e6a08ec3e92aacb5c71295f9a"
     },
-    "panel_layout.hpp": {
-      "bytes": 2689,
-      "sha256": "45dc0a0115f0154affb480bc4cfd133eef01f02825b9ed57b5b176e61c08b528"
-    },
-    "tests.cpp": {
-      "bytes": 7189,
-      "sha256": "c8e66cabcd2fc7196b8979ba2d533fe21b044b5d03230efa5144b7fea53688a6"
-    },
-    "tests-panel.cpp": {
-      "bytes": 1602,
-      "sha256": "d457909ffb35ebf020426a5cea9580609db183f5bb648564e324ea51db4096b2"
-    },
-    "tests-elapsed.cpp": {
-      "bytes": 1745,
-      "sha256": "d11f4ebc1a34c477a691d1338f396aae57bbc6c70bd5ad39b08f33c545f2e763"
-    },
-    "tests-speed.cpp": {
-      "bytes": 1338,
-      "sha256": "f6f942d2bc8ae4685f000eff5794cdd5ad55b2b4ef6051ba8cf137577a559773"
+    "README.zh-CN.md": {
+      "bytes": 3368,
+      "sha256": "e47cc03839a2e4b6e3c82e18a2e6ebc1dd9d92b31e7a6a2862bed36df0805436"
     },
     "bridge-parser-probe.cpp": {
       "bytes": 360,
       "sha256": "73bccafcbde6b796980c38df4cbcbc400a5d78bb9b30f6b7a23bd829cabfc875"
     },
-    "qa-cross-protocol.cjs": {
-      "bytes": 2800,
-      "sha256": "ef174c5bac1d74c93d5895466025b623d940d0aa85872cd6823c8f227e8435d4"
-    },
-    "README.md": {
-      "bytes": 3088,
-      "sha256": "2c3b8d49027549dae311a83817149613f254c7f1f45022c93718cd679b004407"
-    },
-    "README.zh-CN.md": {
-      "bytes": 2567,
-      "sha256": "dee202413e1ffb8274823390e0a869db2175ec3477b96c4557ae491f4e03dc63"
-    },
-    "LICENSE.txt": {
-      "bytes": 667,
-      "sha256": "7470e0e28bf2e50e0df03fe328cba7d766820f7c2becf7ca4faa0cc1495a0d99"
-    },
     "build-mingw.cmd": {
-      "bytes": 422,
-      "sha256": "e4eb729126634bf8185d86a6986a9e1b7d14476a57b6a2169c2df31f7fcfcd4c"
+      "bytes": 429,
+      "sha256": "05038070c11bc925f675b3cab750fca9092d929432851199448735be83445469"
     },
     "build-msvc.cmd": {
-      "bytes": 601,
-      "sha256": "7649b114e871343f2931f3ea8fff4aa210c3ffcb67375426a3952dcdeeafb1ba"
+      "bytes": 608,
+      "sha256": "67bb192ec5446c6d7a60afecbb4f2f3a729256fd12ee8eba19bc7670a9ead9b6"
+    },
+    "orbit_pet.cpp": {
+      "bytes": 28494,
+      "sha256": "5d43343a0e0a503f7fab513a80777a4708aadb80f55467be888cb0be5639b8a4"
+    },
+    "panel_layout.hpp": {
+      "bytes": 2747,
+      "sha256": "660fc65b3b7da13bfe7783bada2ac9c37a7c455a97d0713d1cc408074a4ed962"
+    },
+    "pet_core.hpp": {
+      "bytes": 18039,
+      "sha256": "9f18fc5e6027d8013fb16d442c3c6aeabc0911d93033db609317946ca0f99c1f"
+    },
+    "qa-cross-protocol.cjs": {
+      "bytes": 3620,
+      "sha256": "eedee9437d7a46816210ff8a150bb211e7b0dab2baa05864d27ef50f77a9df65"
+    },
+    "reset-bridge-probe.cpp": {
+      "bytes": 651,
+      "sha256": "83e6f01cdb5b717cadd803bcfd9284909ebbcf0680b7bd473d1367322724919a"
+    },
+    "reset_core.hpp": {
+      "bytes": 4174,
+      "sha256": "f14e06b9dea791da45cae50cb2372c4cc7f30d97330fa6e05f2a9a7a64a7d579"
     },
     "sprite-preview.png": {
       "bytes": 24170,
       "sha256": "b9185297281b66642db61dd09c0d409bd92dc0451062566c44dc7d39631acfb6"
+    },
+    "tests-elapsed.cpp": {
+      "bytes": 1745,
+      "sha256": "d11f4ebc1a34c477a691d1338f396aae57bbc6c70bd5ad39b08f33c545f2e763"
+    },
+    "tests-panel.cpp": {
+      "bytes": 1755,
+      "sha256": "2c2913b975981ca5dbef163c284919d68497e34dade29351d09aa5bc600b7d7b"
+    },
+    "tests-reset.cpp": {
+      "bytes": 3345,
+      "sha256": "e3476ba52861644ac2ad519542da06adeaad53fe1bf838166c0a76f4eb7d3f2a"
+    },
+    "tests.cpp": {
+      "bytes": 7189,
+      "sha256": "c8e66cabcd2fc7196b8979ba2d533fe21b044b5d03230efa5144b7fea53688a6"
     }
-  }
+  },
+  "limitations": [
+    "Native Windows runtime not tested",
+    "Host durable commit verification supplied by integration",
+    "Random challenges establish freshness, not local service authentication"
+  ],
+  "binaryBuildVersion": "1.2.0.7",
+  "releaseNote": "The 1.2.1 release uses the verified byte-identical bilingual Windows executables rebuilt for 1.2.0.7."
 }
