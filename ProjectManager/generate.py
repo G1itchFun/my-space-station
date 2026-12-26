@@ -33,8 +33,8 @@ MODELS={
 }
 SPECIAL={
  'WallpaperEngine/index.html':('Open wallpaper project','打开壁纸项目','launch'),
- 'DesktopPet/GuidaoChongwu_OrbitPet.exe':('Desktop pet — Chinese','桌宠·中文','launch'),
- 'DesktopPet/OrbitPet.exe':('Desktop pet — English','桌宠·英文','launch'),
+ 'DesktopPet/WoDeKongJianZhan_Pet.exe':('Desktop pet — Chinese','桌宠·中文','launch'),
+ 'DesktopPet/MySpaceStationPet.exe':('Desktop pet — English','桌宠·英文','launch'),
  'README.txt':('Start here / installation','从这里开始·安装指南','docs'),
  'AGENTS.md':('Package maintenance guide','总包维护指南','docs'),
  'Source/Wallpaper/README.md':('Wallpaper README — English','壁纸说明·英文','docs'),
@@ -167,7 +167,7 @@ def main():
             if isinstance(e,subprocess.CalledProcessError):preview_error=e.stderr[-1200:]
             if args.require_previews:raise SystemExit('Actual model preview generation failed: '+preview_error)
             models=[]
-    launchers=[p for p in ['WallpaperEngine/index.html','DesktopPet/GuidaoChongwu_OrbitPet.exe','DesktopPet/OrbitPet.exe','README.txt','AGENTS.md','Source/Wallpaper/docs/TESTING.md','AIBridge/README.md'] if p in files]
+    launchers=[p for p in ['WallpaperEngine/index.html','DesktopPet/WoDeKongJianZhan_Pet.exe','DesktopPet/MySpaceStationPet.exe','README.txt','AGENTS.md','Source/Wallpaper/docs/TESTING.md','AIBridge/README.md'] if p in files]
     categories={title(p)[2] for p in files}|({'models'} if models else set())
     filters=''.join(f'<button type="button" data-category="{k}" data-en="{esc(en)}" data-zh="{esc(zh)}" aria-pressed="{"true" if k=="all" else "false"}">{esc(en)}</button>' for k,en,zh in CATEGORIES if k=='all' or k in categories)
     hero='<img src="'+esc(rel('WallpaperEngine/preview.png'))+'" alt="Actual packaged wallpaper preview">' if 'WallpaperEngine/preview.png' in files else '<div class="fallback" data-en="No wallpaper preview included" data-zh="总包未提供壁纸预览">No wallpaper preview included</div>'

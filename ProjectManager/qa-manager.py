@@ -15,8 +15,8 @@ assert doc.xpath('//h1') and doc.xpath('//input[@id="search"]')
 assert len(doc.xpath('//article[@data-category]'))==len(catalog['files'])+len(catalog['models'])
 assert len(doc.xpath('//article[contains(@class,"model-card")]'))==len(catalog['models'])
 assert len(doc.xpath('//a[@href="../WallpaperEngine/index.html"]'))>=1
-assert len(doc.xpath('//a[@href="../DesktopPet/GuidaoChongwu_OrbitPet.exe"]'))>=1
-assert len(doc.xpath('//a[@href="../DesktopPet/OrbitPet.exe"]'))>=1
+assert len(doc.xpath('//a[@href="../DesktopPet/WoDeKongJianZhan_Pet.exe"]'))>=1
+assert len(doc.xpath('//a[@href="../DesktopPet/MySpaceStationPet.exe"]'))>=1
 assert 'Planned 1.3.0 — not implemented' in doc.text_content()
 assert all('data-zh' in e.attrib for e in doc.xpath('//*[@data-en]'))
 assert all('http://' not in e.attrib.get('href','') and 'https://' not in e.attrib.get('href','') for e in doc.xpath('//a'))
@@ -42,7 +42,7 @@ cards=[]
 for c in doc.xpath('//article[@data-category]'):
     im=c.xpath('.//div[contains(@class,"thumb")]/img');v=c.xpath('.//span[contains(@class,"triangles")]')
     cards.append({'element':elem(c),'buttons':[elem(b) for b in c.xpath('.//div[contains(@class,"levels")]/button')],'img':elem(im[0]) if im else None,'triangle':elem(v[0]) if v else None})
-actual={'cards':cards,'filters':[elem(e) for e in doc.xpath('//*[@id="filters"]/button')],'localized':[elem(e) for e in doc.xpath('//*[@data-en and @data-zh]')],'ids':{name:elem(doc.xpath(f'//*[@id="{name}"]')[0]) for name in ['search','result-count','empty','lang-en','lang-zh']}}
+actual={'cards':cards,'filters':[elem(e) for e in doc.xpath('//*[@id="filters"]/button')],'localized':[elem(e) for e in doc.xpath('//*[@data-en and @data-zh]')],'ids':{name:elem(doc.xpath(f'//*[@id="{name}"]')[0]) for name in ['search','result-count','empty','lang-en','lang-zh','project-version']}}
 node=pathlib.Path(__file__).with_name('qa-ui.cjs')
 p=subprocess.run(['node',str(node),str(pm/'ui.js')],input=json.dumps(actual,ensure_ascii=False),text=True,capture_output=True,check=True);print(p.stdout.strip())
 tilew,tileh=320,230
