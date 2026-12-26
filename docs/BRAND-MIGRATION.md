@@ -1,0 +1,8 @@
+# My Space Station / 我的空间站 — 1.2.0.7 brand migration
+Update the existing installed wallpaper in its original location. Do not delete or re-import the previous project or rename its installed directory. Wallpaper Engine may isolate browser storage by project origin; changing a directory or importing a new project is not a safe data migration. Back up the old save before updating. All saved schema fields, local/session storage keys, IndexedDB names, run IDs, graph, simulation clock and event/resource state remain unchanged. File exports use the new visible filename but accept old JSON. Ports 37641 and 37642, endpoint paths and bound reset challenge protocol are unchanged.
+现有项目应就地更新、先备份进度；不要因改名重新导入、改已安装目录或清除数据。内部存档标识及本机接口不变，导出文件采用新可见名称而格式不变。桌宠中英文EXE真实重新交叉编译，保留原窗口类名仅作为兼容性内部标识。
+Repository: https://github.com/G1itchFun/my-space-station
+
+Actual old .6 packed / new .7 packed migration test on one shared synthetic storage origin: 332 installed modules, 23645 elapsed seconds and 11 local keys + 1 IDB checkpoint survived unchanged; the same legacy run continued normally to 23650. No new-run pointer or reset guard. Reproduction: LATE_RESET=1 node tests/qa-packed-brand-migration-v1207.cjs <old Source/Wallpaper/index.html>. Native Windows host execution is not tested.
+
+Final 1.2.0.7 packed AI demo test: actual 95 protected reservations, 124 installed modules before, add hab #1000000 from parent81 +x, accepted via local HTTP and 168 observed motion frames, 125 after with queue empty; occupied-port preflight 422, same command retry 200 idempotent. All reservations preserved; formal Wallpaper Engine AI authorization is not enabled.

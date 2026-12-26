@@ -1,8 +1,8 @@
-# 1.2.1 verification / 验证记录
+# Historical 1.2.0.3 baseline verification / 历史基线验收
 
-The accepted 1.2.0.3 baseline uses identical production scripts to the official 1.2.1 release. Before title/version metadata was updated, the baseline offline entry SHA-256 was SHA-256 acc13b7f19951a8e58b89e469c095244b1f934fd67c3fff4f95e6dd086f8ba64. Demo SHA-256 beeb7ad7cc7766bf596e60d06d5565360a0e6d4c7c9d71ed709ea22217d50ca4.
+The following records the accepted 1.2.0.3 baseline and its earlier candidate. It is retained as historical evidence; current 1.2.1 includes later verified fixes. Before title/version metadata was updated, the baseline offline entry SHA-256 was SHA-256 acc13b7f19951a8e58b89e469c095244b1f934fd67c3fff4f95e6dd086f8ba64. Demo SHA-256 beeb7ad7cc7766bf596e60d06d5565360a0e6d4c7c9d71ed709ea22217d50ca4.
 
-Official metadata-only rebuilt entry SHA-256: 59bb6738013249a5bad51d367dd606f5ff44c026e0791261cd3f338260a4cd10; demo: 0fb39a09dd8a0c6945dbac203d1d00c1e3dcee3c5880e240416df2ece1505361. All inline scripts are byte-identical to the accepted baseline. Desktop companion PE binaries unchanged.\n\n## Independent component acceptance / 分项验收
+Earlier metadata-only candidate entry SHA-256: 59bb6738013249a5bad51d367dd606f5ff44c026e0791261cd3f338260a4cd10; demo: 0fb39a09dd8a0c6945dbac203d1d00c1e3dcee3c5880e240416df2ece1505361. All inline scripts are byte-identical to the accepted baseline. Desktop companion PE binaries unchanged.\n\n## Independent component acceptance / 分项验收
 
 - Core: 905 states across four real layouts and synthetic compartment directions/levels; 268,240,588 broad-phase and 167,108 exact SAT checks, zero contacts, 905/905 pre-open clear, 276/276 transport paths. Geometry SHA d8fc08fd8c71841efdd206c19f0bb7b4466cd1f1aba2f22ceedf9ee86a3fa3a1.
 - All 12 robot bays plus original service bay: 66 collar panels, 27 direct real transport paths and 39 dependent shared-roll pieces; 141 timeline samples, 540 robot frames, 382 roll frames, 4,813 inflate/unfold frames, zero tested overlap. External storage remains white.
@@ -13,7 +13,7 @@ Official metadata-only rebuilt entry SHA-256: 59bb6738013249a5bad51d367dd606f5ff
 
 ## Limits / 限制
 
-This is a stylized simulation, not an engineering model. Cloud CPU and mocked WebGL submission tests are not Windows Wallpaper Engine or native GPU-driver benchmarks. Actual cross-compiled Windows PE files and portable protocol/layout tests are supplied separately. The formal release uses the accepted production scripts without changing behavior.
+This is a stylized simulation, not an engineering model. Cloud CPU and mocked WebGL submission tests are not Windows Wallpaper Engine or native GPU-driver benchmarks. Actual cross-compiled Windows PE files and portable protocol/layout tests are supplied separately. The earlier metadata-only candidate retained baseline behavior; current release includes subsequent targeted changes.
 
 ## Final frozen entry checks / 最终冻结入口复验
 
