@@ -85,6 +85,7 @@ function create(options={}){
  const a=s.active,P=restore(records);
  if(!P||!P.parts[a.partIndex]){status='waiting-target-or-plan';return result(null,completed,interrupted,sortieCompleted,changed);}
  if(a.stage==='waiting'){
+ if(ctx.allowNewSortie===false){status='waiting-bay-deployment';return result(frameFor(a,P,now),completed,interrupted,sortieCompleted,changed);}
  if(ctx.paused||ctx.routeBlocked===true){status='paused';return result(frameFor(a,P,now),completed,interrupted,sortieCompleted,changed);}
  if(now>=s.nextAttemptAt){
  const blocked=typeof ctx.routeBlocked==='function'&&ctx.routeBlocked({task:a,plan:P,corridors:partCorridors(P,a.partIndex)});

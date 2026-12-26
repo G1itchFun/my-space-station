@@ -1,5 +1,5 @@
 (function(g){'use strict';
-const S=3.2,E=4.8,FACE=4.82,OUTER=5.35,EPS=1e-6,clamp=x=>Math.max(0,Math.min(1,x)),sig=a=>a.map(x=>x.key).sort().join('|'),finite=Number.isFinite;
+const S=3.2,E=4.8,FACE=4.82,OUTER=5.72,EPS=1e-6,clamp=x=>Math.max(0,Math.min(1,x)),sig=a=>a.map(x=>x.key).sort().join('|'),finite=Number.isFinite;
 const bounds=m=>m?.worldBounds||m?.bounds||m;
 function valid(b){return Array.isArray(b?.lo)&&Array.isArray(b?.hi)&&b.lo.length===3&&b.hi.length===3&&b.lo.every((x,i)=>finite(x)&&finite(b.hi[i])&&x<=b.hi[i]);}
 function overlap(a,b){return a.lo.every((x,i)=>Math.min(a.hi[i],b.hi[i])-Math.max(x,b.lo[i])>EPS)}
@@ -24,29 +24,42 @@ function createGate(){
  return {accept,reservations,sync,markRendered,status:()=>[...pending.values()].map(e=>({id:e.id,ready:e.ready,checked:e.checked,count:e.items.length}))};
 }
 function create(defaults={}){
- let current=[],key=null,start=0,lastTime=null,transition=null,duration=1,revision=0,initialized=false;
+ let current=[],key=null,start=0,lastTime=null,transition=null,duration=1,revision=0,initialized=false,retry=null,doneKeys=new Set(),resume=null,saveRev=0,saveMark='',storageOK=defaults.volatile===true;
+ const storage=defaults.storage,storageKey=defaults.storageKey||'orbital-workshop-adjacent-cover-v1203',digest=x=>{let h=2166136261;for(const c of x)h=Math.imul(h^c.charCodeAt(0),16777619);return(h>>>0).toString(16)},seed=t=>[t.remove?.seed||'',t.add?.seed||''].join(':');
+ function decode(raw){try{const q=JSON.parse(raw);if(digest(q.body)!==q.checksum)return null;const x=JSON.parse(q.body);if(x.schema!==1||!Number.isSafeInteger(x.rev)||!Array.isArray(x.completed)||x.completed.length>256||x.completed.some(k=>typeof k!=='string'||!k.startsWith('core-cover-v120:adjacent:')))return null;return x;}catch{return null;}}
+ if(storage)try{const q=[decode(storage.getItem(storageKey)),decode(storage.getItem(storageKey+':backup'))].filter(Boolean).sort((a,b)=>b.rev-a.rev)[0];if(q){doneKeys=new Set(q.completed);resume=q.resume;saveRev=q.rev;storageOK=true;}}catch{}
+ function persist(p=0,force=false){if(!storage){storageOK=defaults.volatile===true;return storageOK;}const pending=transition?{sig:key,from:transition.fromSig,seed:seed(transition),progress:clamp(p),duration}:null,mark=[...doneKeys].sort().join('|')+'#'+(pending?[pending.sig,pending.seed,Math.floor(pending.progress*20)].join('|'):'done');if(!force&&mark===saveMark)return storageOK;const body=JSON.stringify({schema:1,rev:++saveRev,completed:[...doneKeys],resume:pending}),raw=JSON.stringify({body,checksum:digest(body)});try{storage.setItem(storageKey+':backup',raw);if(storage.getItem(storageKey+':backup')!==raw)throw Error('readback');storage.setItem(storageKey,raw);if(storage.getItem(storageKey)!==raw)throw Error('readback');storageOK=true;saveMark=mark;}catch{storageOK=false;}return storageOK;}
+ function remember(){doneKeys=new Set(current.filter(d=>d.adjacent&&d.key.startsWith('core-cover-v120:adjacent:')).map(d=>d.key));}
  function sample(t,p){if(t.remove&&p<t.split){const q=1-p/t.split,r=g.OrbitCoverInstall.sample(t.remove,q);return {...r,active:true,phase:'opening',openingProgress:1-q};}if(t.add){const q=t.remove?clamp((p-t.split)/(1-t.split)):p,r=g.OrbitCoverInstall.sample(t.add,q);return {...r,phase:'installing',openingProgress:1};}return {meshes:t.target,robots:[],active:false,progress:1,phase:'settled',openingProgress:1};}
  function prepare(from,target,config){
   const reverse=g.OrbitCoverInstall.plan(target,from,{...config,incoming:config.clearanceObstacles||config.incoming});
+  if(reverse.blockedModules?.length)return {target:from,remove:null,add:null,split:0,active:false,blocked:reverse.blockedModules,fromSig:sig(from),waveScale:1};
   const remove=reverse.active&&reverse.patches.some(x=>x.area>EPS)||reverse.active&&reverse.other.some(x=>x.polys?.length);
   const middle=remove?g.OrbitCoverInstall.sample(reverse,0).meshes.filter(x=>!x.temporary):from;
-  const forward=g.OrbitCoverInstall.plan(middle,target,config),add=forward.active;
-  return {target,remove:remove?reverse:null,add:add?forward:null,split:remove?(add?.5:1):0,active:remove||add};
+  const forward=g.OrbitCoverInstall.plan(middle,target,config),add=forward.active,adjacent=reverse.patches.some(p=>p.descriptor?.adjacent)||forward.patches.some(p=>p.descriptor?.adjacent),rw=remove?reverse.waves:0,aw=add?forward.waves:0,waves=Math.max(1,rw+aw);
+  return {target:forward.target||target,remove:remove?reverse:null,add:add?forward:null,split:remove?(add?(adjacent?rw/waves:.5):1):0,active:remove||add,blocked:forward.blockedModules||[],fromSig:sig(from),waveScale:adjacent?Math.max(1,waves/2):1};
  }
+ function settle(now,period){const t=transition;current=t.target;retry=t.blocked?.length?{sig:key,at:now+period,ids:t.blocked.slice()}:null;transition=null;remember();persist(0,true);}
+ function idle(){return {meshes:current,robots:[],active:false,progress:1,revision,crewSource:'legacy-construction',phase:'settled',adjacentComplete:doneKeys.size,adjacentPending:retry?.ids||[],adjacentStorageOK:storageOK};}
  function frame(target,now,opts={}){
   if(!Array.isArray(target)||!finite(now))throw Error('Invalid cover input');
   const config={...defaults,...opts},period=Math.max(.4,Number(config.duration)||5),nextKey=sig(target);
-  if(lastTime!==null&&now<lastTime-EPS){current=[];key=null;transition=null;initialized=false;}
-  if(!initialized){initialized=true;current=config.migrateExisting?target:[];key=sig(current);}
-  if(transition){const oldPhase=clamp((now-start)/duration);if(oldPhase>=1){current=transition.target;transition=null;}else if(nextKey!==key)current=sample(transition,oldPhase).meshes.filter(x=>!x.temporary);}
-  if(nextKey!==key){transition=prepare(current,target,config);start=now;duration=period;key=nextKey;revision++;if(!transition.active){current=target;transition=null;}}
+  if(lastTime!==null&&now<lastTime-EPS){current=[];key=null;transition=null;retry=null;initialized=false;if(defaults.volatile){doneKeys.clear();resume=null;}}
+  if(!initialized){initialized=true;current=config.migrateExisting?target.filter(d=>!d.adjacent||doneKeys.has(d.key)):[];key=sig(current);}
+  if(transition){const oldPhase=clamp((now-start)/duration);if(oldPhase>=1){settle(now,period);}else if(nextKey!==key)current=sample(transition,oldPhase).meshes.filter(x=>!x.temporary);}
+  if(retry&&(retry.sig!==nextKey||now>=retry.at)){retry=null;key=null;}
+  if(nextKey!==key){transition=prepare(current,target,config);start=now;duration=period*transition.waveScale;key=nextKey;revision++;
+   if(resume&&resume.sig===nextKey&&resume.from===transition.fromSig&&resume.seed===seed(transition)&&finite(resume.progress)&&finite(resume.duration)&&resume.duration>0){duration=Math.max(duration,resume.duration);start=now-clamp(resume.progress)*duration;}resume=null;
+   if(!transition.active)settle(now,period);else persist(clamp((now-start)/duration),true);
+  }
   lastTime=now;
-  if(!transition)return {meshes:current,robots:[],active:false,progress:1,revision,crewSource:'legacy-construction',phase:'settled'};
+  if(!transition)return idle();
   const p=clamp((now-start)/duration),r=sample(transition,p);
-  if(p>=1){current=target;transition=null;return {meshes:current,robots:[],active:false,progress:1,revision,crewSource:'legacy-construction',phase:'settled'};}
-  return {...r,active:true,revision,progress:p,crewSource:'legacy-construction'};
+  if(p>=1){settle(now,period);return idle();}
+  persist(p);
+  return {...r,active:true,revision,progress:p,crewSource:'legacy-construction',adjacentComplete:doneKeys.size,adjacentPending:transition.blocked||[],adjacentStorageOK:storageOK};
  }
- return {frame,reset(){current=[];key=null;start=0;lastTime=null;transition=null;initialized=false;revision=0;}};
+ return {frame,checkpoint(){return persist(transition&&lastTime!==null?clamp((lastTime-start)/duration):0,true)},reset(){current=[];key=null;start=0;lastTime=null;transition=null;retry=null;initialized=false;if(defaults.volatile){doneKeys.clear();resume=null;}}};
 }
 g.OrbitCoverPorts={crossing,planned,createGate,actualClear};
 g.OrbitCoverPortRuntime={create};

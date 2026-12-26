@@ -1,7 +1,7 @@
 (function(global){
 'use strict';
-const RAD=Math.PI/180,LIMIT=50*RAD,STEP=2*RAD,MAX_RATE=8*RAD,EPS=1e-5;
-const geometryCache=new Map(),poseCache=new Map(),boundsCache=new Map(),states=new Map();
+const RAD=Math.PI/180,LIMIT=50*RAD,STEP=0,MAX_RATE=8*RAD,EPS=1e-5;
+const geometryCache=new Map(),boundsCache=new Map(),states=new Map();
 const add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,s)=>a.map(v=>v*s),dot=(a,b)=>a.reduce((n,v,i)=>n+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>mul(a,1/(Math.hypot(...a)||1));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function orient(v,axis){
@@ -69,6 +69,14 @@ function worldBox(local,angle,axis,pos){
  }
  return {lo,hi};
 }
+function sweepBox(local,a0,a1,axis,pos){
+ const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity],l=Math.min(a0,a1),h=Math.max(a0,a1);
+ for(const x of [local.lo[0],local.hi[0]])for(const y of [local.lo[1],local.hi[1]])for(const z of [local.lo[2],local.hi[2]]){
+  const A=orient([x,y,0],axis),B=orient([-y,x,0],axis),C=orient([0,0,z],axis);
+  for(let k=0;k<3;k++){const f=a=>A[k]*Math.cos(a)+B[k]*Math.sin(a)+C[k]+pos[k],p=f(l),q=f(h);let mn=Math.min(p,q),mx=Math.max(p,q),u=Math.atan2(B[k],A[k]);for(let j=Math.ceil((l-u)/Math.PI);j<=Math.floor((h-u)/Math.PI);j++){const v=f(u+j*Math.PI);mn=Math.min(mn,v);mx=Math.max(mx,v);}lo[k]=Math.min(lo[k],mn);hi[k]=Math.max(hi[k],mx);}
+ }
+ return {lo,hi};
+}
 function intersects(a,b){return a.lo.every((v,i)=>Math.min(a.hi[i],b.hi[i])-Math.max(v,b.lo[i])>EPS);}
 function obs(src,m){
  const arr=src instanceof Map?[...src.values()]:Array.isArray(src)?src:src&&typeof src==='object'?Object.values(src):[];
@@ -83,58 +91,44 @@ function obs(src,m){
 }
 function range(m,geometry,neighbors){
  const pos=[m.x||0,m.y||0,m.z||0],wings=geometry.groups.filter(g=>g.name!=='fixed'),all=obs(neighbors,m);
- const near=all.filter(b=>wings.some(g=>{
+ const reachBoxes=wings.map(g=>{
   const l=g.box.lo,h=g.box.hi;
   const reach=Math.max(Math.hypot(l[0],l[1]),Math.hypot(h[0],h[1]),Math.hypot(l[0],h[1]),Math.hypot(h[0],l[1]));
-  return intersects(worldBox({lo:[-reach,-reach,l[2]],hi:[reach,reach,h[2]]},0,geometry.axis,pos),b);
- }));
+  return worldBox({lo:[-reach,-reach,l[2]],hi:[reach,reach,h[2]]},0,geometry.axis,pos);
+ });
+ const near=all.filter(b=>reachBoxes.some(q=>intersects(q,b)));
  const stamp=near.map(b=>b.lo.concat(b.hi).map(v=>v.toFixed(4)).join(',')).sort().join(';');
  const key=[m.id,m.x,m.y,m.z,geometry.key,stamp].join(':');
  if(boundsCache.has(key))return boundsCache.get(key);
- const safe=a=>wings.every(g=>!near.some(b=>intersects(worldBox(g.box,a,geometry.axis,pos),b)));
+ const safe=(a,b=a)=>wings.every(g=>{const sweep=sweepBox(g.box,a,b,geometry.axis,pos);return !near.some(p=>intersects(sweep,p));});
  const limits=[0,0];
  if(safe(0))for(let n=0;n<2;n++){
   const sign=n?1:-1;
   for(let k=1;k<=Math.round(LIMIT/RAD);k++){
    const a=k*RAD*sign;
-   if(!safe(a))break;
+   if(!safe(limits[n],a))break;
    limits[n]=a;
   }
  }
  const result={min:limits[0],max:limits[1],safe:safe(0),near:near.length};
  if(boundsCache.size>256)boundsCache.clear();boundsCache.set(key,result);return result;
 }
-function pose(group,geometry,angle){
- if(group.name==='fixed'||Math.abs(angle)<1e-8)return {data:group.data,key:group.key};
- const q=Math.round(angle/RAD*1000)/1000,key=group.key+':'+q;
- if(poseCache.has(key)){const v=poseCache.get(key);poseCache.delete(key);poseCache.set(key,v);return v;}
- const a=group.local,out=new Float32Array(a.length),axis=geometry.axis,c=Math.cos(angle),s=Math.sin(angle);
- for(let i=0;i<a.length;i+=9){
-  const p=orient([c*a[i]-s*a[i+1],s*a[i]+c*a[i+1],a[i+2]],axis),n=orient([c*a[i+3]-s*a[i+4],s*a[i+3]+c*a[i+4],a[i+5]],axis);
-  out.set([p[0],p[1],p[2],n[0],n[1],n[2],a[i+6],a[i+7],a[i+8]],i);
- }
- const v={data:out,key};if(poseCache.size>=18)poseCache.delete(poseCache.keys().next().value);
- poseCache.set(key,v);return v;
-}
 function frame(m,level,t,installed=[],camera=null){
  if(!m||m.type!=='solar'||level<3)return null;
  t=Number.isFinite(t)?t:0;
  const geometry=baseGeometry(m),limit=range(m,geometry,installed),key=[m.id,m.x,m.y,m.z,geometry.key].join(':'),target=limit.safe?clamp(desired(m,t,camera),limit.min,limit.max):0;
  let st=states.get(key);
- if(!st||t<st.t||t-st.t>1.8){st={angle:0,t};states.set(key,st);}
- const dt=clamp(t-st.t,0,1.8);
- if(dt>0){
-  const eased=(target-st.angle)*(1-Math.exp(-2.2*dt));
-  st.angle+=clamp(eased,-MAX_RATE*dt,MAX_RATE*dt);
- }
+ if(!st){st={angle:0,t};states.set(key,st);if(states.size>512)states.delete(states.keys().next().value);}
+ const dt=clamp(t-st.t,0,.10),initial=st.angle;
+ if(dt>0){const eased=(target-st.angle)*(1-Math.exp(-2.2*dt));st.angle+=clamp(eased,-MAX_RATE*dt,MAX_RATE*dt);}
  st.angle=clamp(st.angle,limit.min,limit.max);st.t=t;
- const quant=clamp(Math.round(st.angle/STEP)*STEP,limit.min,limit.max);
- const pos=[m.x||0,m.y||0,m.z||0],result=geometry.groups.map(group=>{
-  const p=pose(group,geometry,quant);return {key:p.key,data:p.data,pos:pos.slice(),rotationY:0,scale:[1,1,1],part:group.name,angle:group.name==='fixed'?0:quant,rawAngle:group.name==='fixed'?0:st.angle,safe:limit.safe};
+ const pos=[m.x||0,m.y||0,m.z||0],hingeAxis=orient([0,0,1],geometry.axis),result=geometry.groups.map(group=>{
+  const fixed=group.name==='fixed',angle=fixed?0:st.angle;return {key:group.key,data:group.data,pos:pos.slice(),rotationY:0,scale:[1,1,1],part:group.name,angle,rawAngle:angle,hinge:fixed?null:{axis:hingeAxis,angle},safe:limit.safe};
  });
- result.angle=quant;result.target=target;result.limit=limit;return result;
+ result.angle=st.angle;result.target=target;result.limit=limit;result.safetyCorrection=Math.abs(st.angle-initial)>MAX_RATE*dt+1e-7;return result;
 }
+function sweep(m,a,b){const g=baseGeometry(m),pos=[m.x||0,m.y||0,m.z||0];return g.groups.filter(x=>x.name!=='fixed').map(x=>sweepBox(x.box,a,b,g.axis,pos));}
 function inspect(m,installed=[]){const g=baseGeometry(m);return {groups:g.groups.map(x=>({name:x.name,indices:x.ids.slice(),triangles:x.data.length/27,box:x.box})),limit:range(m,g,installed)};}
 function reset(){states.clear();}
-global.OrbitSolarTracking={frame,inspect,desired,reset,geometry:baseGeometry,maxRate:MAX_RATE,step:STEP};
+global.OrbitSolarTracking={frame,inspect,desired,reset,geometry:baseGeometry,sweep,maxRate:MAX_RATE,step:STEP};
 })(typeof window!=='undefined'?window:globalThis);

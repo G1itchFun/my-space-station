@@ -3,9 +3,10 @@
 const KEY='orbital-workshop-save',BACKUP=KEY+'-backup-v1',DB='orbital-workshop-progress-v1',STORE='checkpoints',SCHEMA=1,MAX_STAGE=1e8,MAX_STEP=86400*365,MAX_EXTRA=65536;
 const wall=()=>Date.now(),mono=()=>global.performance&&typeof global.performance.now==='function'?global.performance.now():Date.now();
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
-const rates=[0,.25,.5,1,2,4],clockKey='_orbitClockRate',eventsKey='_orbitEventModes',rateSwitchKey='_orbitEventRateSwitch';
+const rates=[0,1,2,4],oldRates=[.25,.5],clockKey='_orbitClockRate',eventsKey='_orbitEventModes',rateSwitchKey='_orbitEventRateSwitch';
 function validRateSwitch(value){return Number.isSafeInteger(value)&&value>=0&&value<=MAX_STAGE+1}
 function rateOf(extra){return rates.includes(extra?.[clockKey])?extra[clockKey]:1}
+function historicalRate(extra){return oldRates.includes(extra?.[clockKey])?extra[clockKey]:rateOf(extra)}
 function cleanExtra(v){if(v===undefined||v===null)return null;if(typeof v!=='object'||Array.isArray(v))return null;try{const s=JSON.stringify(v);return s.length<=MAX_EXTRA?JSON.parse(s):null}catch{return null}}
 function record(elapsed,step,savedAt,extra,revision=0){return {schema:SCHEMA,elapsed,step,stage:Math.floor(elapsed/step),savedAt,revision,extra:cleanExtra(extra)}}
 function validate(text){let a;try{a=typeof text==='string'?JSON.parse(text):text}catch{return null}if(!a||typeof a!=='object'||Array.isArray(a)||a.schema!==SCHEMA||!finite(a.elapsed)||a.elapsed<0||!finite(a.step)||a.step<=0||a.step>MAX_STEP||!Number.isInteger(a.stage)||a.stage!==Math.floor(a.elapsed/a.step)||a.stage>MAX_STAGE||!finite(a.savedAt)||a.savedAt<=0||a.savedAt>8.64e15)return null;return record(a.elapsed,a.step,a.savedAt,a.extra,Number.isSafeInteger(a.revision)&&a.revision>=0?a.revision:0)}
@@ -21,7 +22,7 @@ function open(opts={}){
  function writeSync(r){const text=JSON.stringify(r),results={};for(const kind of ['localStorage','sessionStorage']){let ok=false;for(const k of [KEY,BACKUP]){const old=validate(get(kind,k));if(old&&newer(old,r)===old&&JSON.stringify(old)!==JSON.stringify(r)){ok=true;continue}ok=put(kind,k,text)||ok}results[kind]=ok}localOK=results.localStorage;sessionOK=results.sessionStorage;return storageOK()}
  const limit=x=>Math.max(0,Math.min((MAX_STAGE+.999999)*step,finite(x)?x:0));
  const translate=r=>limit(r.elapsed/r.step*step);
- const projected=(r,at=wall())=>limit(translate(r)+Math.max(0,(at-r.savedAt)/1000)*rateOf(r.extra));
+ const projected=(r,at=wall())=>limit(translate(r)+Math.max(0,(at-r.savedAt)/1000)*historicalRate(r.extra));
  function elapsed(){const dt=Math.max(0,(wall()-anchorWall)/1000,(mono()-anchorMono)/1000);last=Math.max(last,limit(anchorElapsed+dt*rate));return last}
  function rollover(value,time,metadata){last=anchorElapsed=limit(value);anchorWall=time;anchorMono=mono();extra=cleanExtra(metadata)}
  function adopt(r){const n=wall();rollover(projected(r,n),Math.max(n,r.savedAt),r.extra);revision=Math.max(revision,r.revision||0);if(controlled)rate=rateOf(r.extra)}
@@ -58,7 +59,7 @@ function open(opts={}){
   return {ok:true,elapsed:saved.elapsed,stage:saved.stage,persisted:saved.persisted,usedIncoming:incoming>current};
  }
  function setRate(next,nextControlled=true){
-  if(!rates.includes(next))throw Error('Invalid OrbitSave rate');
+  if(oldRates.includes(next))next=1;if(!rates.includes(next))throw Error('Invalid OrbitSave rate');
   const taken=elapsed(),stamp=Math.max(wall(),anchorWall+Math.max(0,mono()-anchorMono));
   rollover(taken,stamp,extra);controlled=nextControlled===true;rate=controlled?next:1;
   return checkpoint(taken);
