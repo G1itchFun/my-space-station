@@ -75,6 +75,12 @@ function open(opts={}){
  let eventStorage=null;if(save){try{eventStorage=opts.eventStorage===undefined?global.localStorage:opts.eventStorage}catch{}}
  const events=makeEvents({history:save?.eventModes||opts.history,rateSwitch,storage:eventStorage,storageKey:opts.eventStorageKey||'orbital-workshop-events-checkpoint-v120',autoCheckpoint:!!eventStorage}),fetcher=typeof opts.fetch==='function'?opts.fetch:typeof global.fetch==='function'?global.fetch.bind(global):null,allowed=localContext()&&!!fetcher,manual=opts.manual===true;
  const pauseRate=save?.rate??1;
+ const reset=opts.reset&&typeof opts.reset.getRunId==='function'&&typeof opts.reset.onRequest==='function'?opts.reset:null;
+ const resetToken=v=>typeof v==='string'&&/^[0-9a-f]{32}$/.test(v),resetRun=v=>v==='legacy'||resetToken(v);
+ let resetClient=null,resetHandled=null;
+ function resetNonce(){try{const raw=new Uint8Array(16);global.crypto.getRandomValues(raw);return Array.from(raw,b=>b.toString(16).padStart(2,'0')).join('')}catch{return null}}
+ if(reset)resetClient=resetNonce();
+
  let active=false,connected=false,suspended=false,progressProtocol=0,generation=0,timer=null,busy=false,telemetryBusy=false,lastTelemetry=-Infinity,failures=0,last=null,command={seq:0,speed:speeds.includes(pauseRate)?pauseRate:1,paused:pauseRate===0,eventMode:events.modeAt(Math.floor(Math.max(0,time())/step)+1)};
  const schedule=()=>{if(!active||suspended||manual||timer!==null||!global.setTimeout)return;timer=global.setTimeout(()=>{timer=null;void poll()},Math.min(8000,1000*2**Math.min(3,failures)))};
  function applyMode(mode){if(events.setMode(mode,Math.max(0,time())/step)){if(save?.setEventModes)save.setEventModes(events.history);events.checkpoint?.();return true}return false}
@@ -106,7 +112,7 @@ function open(opts={}){
   const timeout=controller&&global.setTimeout?global.setTimeout(()=>controller.abort(),1500):null;
   try{
    const r=await fetcher(base+path,{credentials:'omit',cache:'no-store',redirect:'error',mode:'cors',...(controller?{signal:controller.signal}:{}),...opt});
-   if(path!=='/command'||!r.ok)return {status:r.status,ok:r.ok};
+   if(!['/command','/reset-sync'].includes(path)||!r.ok)return {status:r.status,ok:r.ok};
    const size=Number(r.headers?.get?.('Content-Length')||0);if(size>512)throw Error('Local command too large');
    let data='';
    if(r.body?.getReader&&typeof global.TextDecoder==='function'){
@@ -118,6 +124,28 @@ function open(opts={}){
   }
   finally{if(timeout!==null)global.clearTimeout?.(timeout)}
  }
+ async function syncReset(g){
+  if(!reset||!resetClient||!active||suspended||g!==generation)return;
+  let runId;try{runId=reset.getRunId()}catch{return}if(!resetRun(runId))return;
+  const bind='clientId='+resetClient+'&runId='+runId;
+  const sync=async(body)=>{const challenge=resetNonce();if(!challenge)return null;const r=await request('/reset-sync',{method:'POST',headers:{'Content-Type':'text/plain'},body:body+'&challenge='+challenge});if(!r.ok)return null;const data=JSON.parse(r.data);if(!data||typeof data!=='object'||Array.isArray(data)||data.challenge!==challenge)return null;return data};
+  const matching=(a,id)=>a&&Object.keys(a).length===5&&a.confirmed===true&&resetToken(a.requestId)&&(!id||a.requestId===id)&&a.expectedRunId===runId&&a.clientId===resetClient&&resetToken(a.challenge);
+  let answer;try{answer=await sync(bind+'&phase=offer')}catch{return}
+  if(!active||suspended||g!==generation||!matching(answer)||resetHandled===answer.requestId)return;
+  resetHandled=answer.requestId;
+  let result,proof=null,verified=false;
+  const verifyPending=async()=>{
+   if(verified||!active||suspended||g!==generation||reset.getRunId()!==runId)return false;
+   try{const a=await sync(bind+'&phase=verify&requestId='+answer.requestId);if(!active||suspended||g!==generation||reset.getRunId()!==runId||!matching(a,answer.requestId)||a.challenge===answer.challenge)return false;proof=a.challenge;verified=true;return true}catch{return false}
+  };
+  try{result=await reset.onRequest(Object.freeze({requestId:answer.requestId,expectedRunId:runId,clientId:resetClient}),verifyPending)}catch{}
+  const applied=verified&&result?.result==='applied'&&resetRun(result.runId)&&result.runId!==runId;
+  const receipt={result:applied?'applied':'rejected',runId:applied?result.runId:runId,requestId:answer.requestId};
+  try{
+   await sync('clientId='+resetClient+'&runId='+receipt.runId+'&phase=receipt&requestId='+receipt.requestId+'&result='+receipt.result+(applied?'&proof='+proof:''));
+  }catch{}
+  finally{if(applied)try{reset.afterAck?.(receipt)}catch{}}
+ }
  async function poll(){
   if(!active||suspended||busy)return false;busy=true;const g=generation;
   try{
@@ -127,7 +155,7 @@ function open(opts={}){
    const raw=res.data;
    const c=JSON.parse(raw);if(!validCommand(c))throw Error('Invalid local command');
    if(!active||g!==generation)return false;
-   apply(c);progressProtocol=c.progressProtocol===1?1:0;connected=true;failures=0;return true
+   apply(c);progressProtocol=c.progressProtocol===1?1:0;connected=true;failures=0;await syncReset(g);return true
   }catch{if(g===generation){connected=false;progressProtocol=0;failures++}return false}
   finally{busy=false;schedule()}
  }
@@ -138,7 +166,7 @@ function open(opts={}){
  async function telemetry(snapshot){
   if(!active||!connected||suspended||telemetryBusy)return false;
   let body=telemetryForm(snapshot),path='/telemetry';if(body===null)return false;
-  if(progressProtocol===1&&save){let elapsed;try{elapsed=Math.floor(save.elapsed())}catch{}if(Number.isSafeInteger(elapsed)&&elapsed>=0){const extended=body+'&elapsedSeconds='+String(elapsed);if(extended.length<=288){body=extended;path='/telemetry/v2';}}}
+  if(progressProtocol===1&&save){let elapsed;try{elapsed=Math.floor(typeof opts.displayElapsed==='function'?opts.displayElapsed():save.elapsed())}catch{}if(Number.isSafeInteger(elapsed)&&elapsed>=0){const extended=body+'&elapsedSeconds='+String(elapsed);if(extended.length<=288){body=extended;path='/telemetry/v2';}}}
   const now=global.performance?.now?.()??Date.now();
   if(now-lastTelemetry<1000&&now>=lastTelemetry)return false;
   lastTelemetry=now;telemetryBusy=true;const g=generation;
