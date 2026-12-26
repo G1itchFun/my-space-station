@@ -1,6 +1,6 @@
 const sourcePath=require('./source-path.cjs');
 const fs=require('fs'),vm=require('vm'),path=require('path');
-const names=['core-cover.js','approach.js','station.js','service.js','batch.js','events.js','robot-1.0.0.js','cargo.js','vector-nozzle.js','thermal-blanket.js','main-1.0.0.js'];
+const names=['core-cover.js','approach-1.1.0.js','station.js','service.js','batch.js','events.js','robot-1.0.0.js','cargo.js','vector-nozzle.js','thermal-blanket.js','main-1.0.0.js'];
 const docs=names.map(n=>[n,fs.readFileSync(sourcePath(n),'utf8')]);
 function boot(aspect){let nodes={};const element=()=>({style:{},hidden:true,textContent:'',classList:{toggle(){}},addEventListener(){},cloneNode(){return element()},replaceWith(){}});class Engine{mesh(d){if(!d.length||d.length%27)throw Error('empty mesh');return {count:d.length/9}}render(){}};
  const c={console,Date,Math,Array,Set,Map,Number,Float32Array,URLSearchParams,location:{search:'?demo=1'},performance:{now:()=>1000},innerWidth:aspect*1000,innerHeight:1000,devicePixelRatio:1,document:{body:{classList:{toggle(){}}},querySelector:s=>nodes[s]||(nodes[s]=element()),addEventListener(){}},addEventListener(){},requestAnimationFrame(){},OrbitEngine:Engine,OrbitBackground:class{render(){}},ORBIT_DEMO_DEFAULT:true};c.window=c;c.globalThis=c;vm.createContext(c);docs.forEach(([n,s])=>vm.runInContext(s,c,{filename:n}));return {d:c.orbitDebug,O:c.OrbitApproach,C:c.OrbitCoreCover};
