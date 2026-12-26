@@ -7,6 +7,7 @@
     "pixel-v120-opt.js",
     "models-pixel-v120.js",
     "service-v6.js",
+    "run-session-v1212.js",
     "save-v111.js",
     "batch-spatial-v7.js",
     "events-v7.js",
@@ -99,7 +100,17 @@
     "qa-packed-repair-restore-v1203.cjs",
     "qa-packed-repair-production-v1203.cjs",
     "qa-main-real-robot-rcs-v1203.cjs",
-    "qa-combined-v1203.cjs"
+    "qa-combined-v1203.cjs",
+    "qa-running-clock-v1211.cjs",
+    "qa-idb-running-clock-v1211.cjs",
+    "qa-packed-running-clock-v1211.cjs",
+    "qa-packed-earth-clock-v1206.cjs",
+    "qa-run-reset-v1212.cjs",
+    "qa-packed-reset-v1212.cjs",
+    "qa-reset-bridge.cjs",
+    "qa-severe-frequency-v121.cjs",
+    "qa-packed-severe-frequency-v121.cjs",
+    "qa-packed-severe-migration-v121.cjs"
   ],
   "sourceAliases": {
     "src/render/background.js": "background-pixel-v120-opt.js",
@@ -160,6 +171,7 @@
     "src/models/severe-damage.js": "severe-damage.js",
     "src/simulation/debris-cleanup.js": "debris-cleanup.js",
     "src/simulation/severe-host.js": "severe-host.js",
-    "src/integration/main.js": "main-pixel-v120.js"
+    "src/integration/main.js": "main-pixel-v120.js",
+    "src/simulation/run-session.js": "run-session-v1212.js"
   }
 }

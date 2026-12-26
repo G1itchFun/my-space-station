@@ -18,10 +18,10 @@ function boot({store=new Map(),wall=start,controlled=false,enabled=false,remote=
 
  let legacy=new Map([[KEY,JSON.stringify({schema:1,elapsed:100,step:20,stage:5,savedAt:start,extra:{layoutProfile:'balanced'}})]]);
  let a=boot({store:legacy,wall:start+5000,enabled:true,controlled:true,commands:[off,stop,slow,new Error('offline'),{seq:3,speed:99,paused:false,eventMode:'off'}]});
- near(a.save.elapsed(),105);assert.equal(a.save.extra.layoutProfile,'balanced');assert.equal(await a.bridge.poll(),true);assert.equal(a.save.rate,2);a.advance(10);near(a.save.elapsed(),125);
- assert.equal(await a.bridge.poll(),true);assert.equal(a.save.rate,0);a.advance(30);near(a.save.elapsed(),125);
+ near(a.save.elapsed(),100);assert.equal(a.save.extra.layoutProfile,'balanced');assert.equal(await a.bridge.poll(),true);assert.equal(a.save.rate,2);a.advance(10);near(a.save.elapsed(),120);
+ assert.equal(await a.bridge.poll(),true);assert.equal(a.save.rate,0);a.advance(30);near(a.save.elapsed(),120);
  a.save.checkpoint(undefined,{layoutProfile:'portrait'});const persisted=JSON.parse(a.store.get(KEY));assert.equal(persisted.extra._orbitClockRate,0);assert.equal(persisted.extra.layoutProfile,'portrait');assert.equal(persisted.extra._orbitEventModes.length,2);
- let b=boot({store:a.store,wall:a.time.wall+40000,enabled:true,controlled:true,commands:[slow]});near(b.save.elapsed(),125);assert.equal(await b.bridge.poll(),true);assert.equal(b.save.rate,1);b.advance(40);near(b.save.elapsed(),165);assert.equal(b.bridge.command.seq,0);assert.equal(b.bridge.connected,true);
+ let b=boot({store:a.store,wall:a.time.wall+40000,enabled:true,controlled:true,commands:[slow]});near(b.save.elapsed(),120);assert.equal(await b.bridge.poll(),true);assert.equal(b.save.rate,1);b.advance(40);near(b.save.elapsed(),160);assert.equal(b.bridge.command.seq,0);assert.equal(b.bridge.connected,true);
  assert.equal(await b.bridge.notify('dock'),true);assert.equal(b.calls.at(-1).u,'http://127.0.0.1:37641/event');assert.equal(b.calls.at(-1).o.body,'dock');assert.equal(await b.bridge.notify('not-command'),false);
  const telemetry={fuel:10,fuelCapacity:12,generation:24,load:3.5,bufferCapacity:18,cargoDelivered:32,kitsUsed:6,installed:29,status:'impact'};
  assert.equal(await idle.bridge.telemetry(telemetry),false);assert.equal(idle.calls.length,0);
@@ -30,10 +30,10 @@ function boot({store=new Map(),wall=start,controlled=false,enabled=false,remote=
  const telemetryCalls=b.calls.length;assert.equal(await b.bridge.telemetry(telemetry),false);assert.equal(b.calls.length,telemetryCalls);
  b.advance(1);assert.equal(await b.bridge.telemetry({...telemetry,foo:'exec'}),false);assert.equal(await b.bridge.telemetry({...telemetry,fuel:13}),false);assert.equal(await b.bridge.telemetry({...telemetry,load:NaN}),false);assert.equal(await b.bridge.telemetry({...telemetry,kitsUsed:33}),false);assert.equal(await b.bridge.telemetry({...telemetry,installed:100001}),false);assert.equal(await b.bridge.telemetry({...telemetry,status:'script'}),false);assert.equal(await b.bridge.telemetry(telemetry),true);
  
- b.bridge.setEnabled(false);assert.equal(b.save.rate,1);b.advance(10);near(b.save.elapsed(),176);const n=b.calls.length;await b.bridge.poll();assert.equal(b.calls.length,n);
- let pausedOffline=boot({store:new Map([[KEY,JSON.stringify(persisted)]]),wall:a.time.wall+60000});near(pausedOffline.save.elapsed(),125);pausedOffline.advance(10);near(pausedOffline.save.elapsed(),135);
+ b.bridge.setEnabled(false);assert.equal(b.save.rate,1);b.advance(10);near(b.save.elapsed(),171);const n=b.calls.length;await b.bridge.poll();assert.equal(b.calls.length,n);
+ let pausedOffline=boot({store:new Map([[KEY,JSON.stringify(persisted)]]),wall:a.time.wall+60000});near(pausedOffline.save.elapsed(),120);pausedOffline.advance(10);near(pausedOffline.save.elapsed(),130);
  let e=boot({enabled:true,controlled:true,commands:[slow,new Error('offline'),{seq:3,speed:99,paused:false,eventMode:'off'},c0]});assert.equal(await e.bridge.poll(),true);assert.equal(await e.bridge.poll(),false);assert.equal(await e.bridge.poll(),false);assert.equal(e.save.rate,1);assert.equal(await e.bridge.poll(),true);assert.equal(e.save.rate,1);
- for(const legacyRate of [.25,.5]){const stored=new Map([[KEY,JSON.stringify({schema:1,elapsed:3000,step:20,stage:150,savedAt:start,extra:{_orbitClockRate:legacyRate}})]]);const z=boot({store:stored,wall:start+10000,controlled:true});near(z.save.elapsed(),3000+10*legacyRate);assert.equal(z.save.rate,1);z.advance(8);near(z.save.elapsed(),3008+10*legacyRate);z.save.checkpoint();assert.notEqual(JSON.parse(z.store.get(KEY)).extra?._orbitClockRate,legacyRate);}
+ for(const legacyRate of [.25,.5]){const stored=new Map([[KEY,JSON.stringify({schema:1,elapsed:3000,step:20,stage:150,savedAt:start,extra:{_orbitClockRate:legacyRate}})]]);const z=boot({store:stored,wall:start+10000,controlled:true});near(z.save.elapsed(),3000);assert.equal(z.save.rate,1);z.advance(8);near(z.save.elapsed(),3008);z.save.checkpoint();assert.notEqual(JSON.parse(z.store.get(KEY)).extra?._orbitClockRate,legacyRate);}
  const base=e.ctx.OrbitEvents.make(),history=e.ctx.OrbitBridge.makeEvents({rateSwitch:20001});
  for(let i=0;i<=20000;i+=.25)assert.equal(JSON.stringify(base.at(i)),JSON.stringify(history.at(i)));
  const old=Array.from({length:1001},(_,i)=>JSON.stringify(history.at(i+.5)));
