@@ -1,6 +1,6 @@
 (function(global){
 'use strict';
-const S=3.2,J=S/2,E=S+J,D=1.62,BASE=S+D,R=.42,HR=.12,HEM=.065,STEPS=5,memo=new Map();
+const S=3.2,J=S/2,E=S+J,D=1.62,BASE=S+D,R=.42,HR=.12,HEM=.065,STEPS=5,memo=new Map(),cornerMemo=new Map();
 const addr=(u,v,w)=>[u,v,w].join(','),grid=x=>Math.round(Number(x)/S);
 const faces=[{a:0,s:1,u:2,v:1,n:'right'},{a:0,s:-1,u:2,v:1,n:'left'},{a:1,s:1,u:0,v:2,n:'top'},{a:1,s:-1,u:0,v:2,n:'bottom'},{a:2,s:1,u:0,v:1,n:'front'},{a:2,s:-1,u:0,v:1,n:'rear'}];
 function records(src){
@@ -25,7 +25,10 @@ function cellsFor(occ,active,f){
  const u=p[f.u],v=p[f.v],q=p.slice();q[f.a]+=f.s;
  const neighbor=occ.get(addr(...q))||active.get(addr(...q)),b=neighbor?.worldBounds;
  if(neighbor){
- if(b?.lo&&b?.hi)holes.push([b.lo[f.u]-.022,b.hi[f.u]+.022,b.lo[f.v]-.022,b.hi[f.v]+.022]);
+ if(b?.lo&&b?.hi){
+ const relief=f.n==='right'&&neighbor.type==='storage'&&q[0]===2&&q[1]===0&&q[2]===0?.105:0,margin=.022+relief;
+ holes.push([b.lo[f.u]-margin,b.hi[f.u]+margin,b.lo[f.v]-margin,b.hi[f.v]+margin]);
+ }
  else holes.push([u*S-.60,u*S+.60,v*S-.60,v*S+.60]);
  }
  cells.set(addr(u,v),{u,v});
@@ -169,7 +172,7 @@ function wrap(A,B){
  };
  const columns=[-1,0,1].filter(t=>{const q=coords(t);return A.cells.has(addr(q[a.u],q[a.v]))&&B.cells.has(addr(q[b.u],q[b.v]))&&!blocked(A,q)&&!blocked(B,q);});
  if(!columns.length)return null;
- const key='core-cover-v111:wrap:'+a.n+':'+b.n+':'+columns.join(',');
+ const key='core-cover-v120:wrap:'+a.n+':'+b.n+':'+columns.join(',');
  if(memo.has(key))return memo.get(key);
  const data=[];
  function point(x,t){
@@ -193,11 +196,55 @@ function wrap(A,B){
  const item={key,data:new Float32Array(data),pos:[0,0,0],rotationY:0,covered:[],wrap:true};
  memo.set(key,item);return item;
 }
+function cornerCap(sign,all,installed,incoming){
+ const V=sign.map((s,a)=>all.find(v=>v.f.a===a&&v.f.s===s));
+ if(V.some(v=>!v||!v.cells.has(addr(sign[v.f.u],sign[v.f.v]))))return null;
+ const q0=E-.84,loop=[],data=[],obstacles=installed.concat(incoming.map(b=>{const lo=b.lo.slice(),hi=b.hi.slice();for(let j=0;j<3;j++){if(b.dir?.[j]>.5)hi[j]=Infinity;else if(b.dir?.[j]<-.5)lo[j]=-Infinity;}return {lo,hi};})).filter(b=>sign.every((s,j)=>Math.min(s>0?b.hi[j]:-b.lo[j],E+.55)-Math.max(s>0?b.lo[j]:-b.hi[j],q0-.05)>1e-5));
+ const ck=sign.join(',')+':'+V.map(v=>v.key).join('/')+':'+obstacles.map(b=>b.lo.concat(b.hi).join(',')).sort().join(';');
+ if(cornerMemo.has(ck))return cornerMemo.get(ck);if(cornerMemo.size>=128)cornerMemo.delete(cornerMemo.keys().next().value);
+ function push(p){const r=p.map((x,j)=>x+sign[j]*.003);if(!loop.length||Math.hypot(...r.map((x,j)=>x-loop.at(-1)[j]))>1e-7)loop.push(r);}
+ function faceArc(f,a,b){
+ const F=V[f],g=F.f;
+ for(const [x,y] of [[E,q0],[E,E-HEM],[E,E],[E-HEM,E],[q0,E]]){
+ const q=[0,0,0];q[a]=sign[a]*x;q[b]=sign[b]*y;
+ const [u,v]=rounded(q[g.u],q[g.v]);q[g.u]=u;q[g.v]=v;q[f]=sign[f]*(BASE+envelope(F,u,v));push(q);
+ }
+ }
+ function edgeArc(a,b,k){
+ const A=V[a].f,B=V[b].f,q=[0,0,0];q[k]=sign[k]*q0;q[a]=sign[a]*E;q[b]=sign[b]*E;
+ const da=BASE+value(q[A.u],q[A.v])-E,db=BASE+value(q[B.u],q[B.v])-E;
+ for(let i=0;i<=3;i++){const t=i*Math.PI/6,p=q.slice();p[a]=sign[a]*(E+da*Math.cos(t));p[b]=sign[b]*(E+db*Math.sin(t));push(p);}
+ }
+ faceArc(0,1,2);edgeArc(0,2,1);faceArc(2,0,1);edgeArc(2,1,0);faceArc(1,2,0);edgeArc(1,0,2);
+ if(loop.length>2&&Math.hypot(...loop[0].map((x,j)=>x-loop.at(-1)[j]))<1e-7)loop.pop();
+ const tip=sign.map(s=>s*(E+.066)),mask=[];
+ function hit(a,b,c){
+ const lo=a.map((x,j)=>Math.min(x,b[j],c[j])),hi=a.map((x,j)=>Math.max(x,b[j],c[j]));
+ return obstacles.some(o=>lo.every((x,j)=>Math.min(hi[j],o.hi[j])-Math.max(x,o.lo[j])>1e-5));
+ }
+ function emit(a,b,c){
+ if(hit(a,b,c)){mask.push('0');return;}
+ let n=normal(a,b,c),l=Math.hypot(...n);if(l<1e-10){mask.push('0');return;}
+ if(n.reduce((v,x,j)=>v+x*sign[j],0)<0){[b,c]=[c,b];n=n.map(x=>-x);}
+ const col=shade((a[0]+b[0]+c[0])/3,(a[2]+b[2]+c[2])/3,false,'corner');
+ for(const p of [a,b,c])data.push(...p,...n.map(x=>x/l),...col);
+ mask.push('1');
+ }
+ for(let i=0;i<loop.length;i++){
+ const a=loop[i],b=loop[(i+1)%loop.length],a1=a.map((x,j)=>(x+tip[j])*.5+sign[j]*.012),b1=b.map((x,j)=>(x+tip[j])*.5+sign[j]*.012);
+ emit(a,b,b1);emit(a,b1,a1);emit(a1,b1,tip);
+ }
+ if(!data.length){cornerMemo.set(ck,null);return null;}
+ const key='core-cover-v120:wrap:corner:'+sign.join(',')+':'+mask.join('')+':'+V.map(v=>stamp(v.holes)).join('/');
+ if(memo.has(key)){const item=memo.get(key);cornerMemo.set(ck,item);return item;}
+ const item={key,data:new Float32Array(data),pos:[0,0,0],rotationY:0,covered:[],wrap:true,corner:true};
+ memo.set(key,item);cornerMemo.set(ck,item);if(cornerMemo.size>128)cornerMemo.delete(cornerMemo.keys().next().value);return item;
+}
 function make(installed,removedId=null,incoming=[]){
  const occ=occupancy(installed,removedId),act=occupancy(incoming,removedId),out=[],b=boundsRecords(installed,removedId),a=boundsRecords(incoming,removedId);
  const all=faces.map(f=>{
  const V=cellsFor(occ,act,f);V.rects=[...rectsFor(b,f,false),...rectsFor(a,f,true)];
- V.key='core-cover-v111:'+f.n+':'+[...V.cells.keys()].sort().join(';')+':'+stamp(V.rects)+':'+stamp(V.holes);return V;
+ V.key='core-cover-v120:'+f.n+':'+[...V.cells.keys()].sort().join(';')+':'+stamp(V.rects)+':'+stamp(V.holes);return V;
  });
  for(const V of all){
  if(!V.cells.size)continue;
@@ -205,6 +252,7 @@ function make(installed,removedId=null,incoming=[]){
  const item=memo.get(V.key);if(item.data.length)out.push(item);const grip=handles(V);if(grip.data.length)out.push(grip);const light=lamps(V,grip);if(light.data.length)out.push(light);
  }
  for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++)if(all[i].f.a!==all[j].f.a){const q=wrap(all[i],all[j]);if(q)out.push(q);}
+ for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1]){const q=cornerCap([x,y,z],all,b,a);if(q)out.push(q);}
  if(memo.size>256){const live=new Set(out.map(x=>x.key));for(const k of memo.keys()){if(memo.size<=256)break;if(!live.has(k))memo.delete(k);}}
  return out;
 }
