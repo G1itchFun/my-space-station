@@ -1,52 +1,17 @@
-# Orbit Pet 1.1.0 · 离线太空人桌宠
+# 轨道宠物 R2 · Windows x64 独立桌宠
 
-本项目是原生 Win32 C++17 独立桌宠源码，不依赖 Qt、Electron、在线 API 或图片文件。像素太空人由程序直接绘制，支持桌面走动、拖动、庆祝和维修动画。
+解压后运行 **GuidaoChongwu_OrbitPet.exe**（中文）或 **OrbitPet.exe**（英文）。请先关闭旧桌宠或另一语言版本，不要同时运行两个。无需安装、管理员权限、SDK 或 PowerShell。
 
-## 构建与运行
+R2 将白色、文字截断的原 Win32 面板改为紧凑深蓝像素面板。每个语言版本只显示一种语言，通过实际 GDI 文字测量及显示器 DPI 自适应布局。点宠物打开/关闭面板，拖曳改变位置。X 仅关闭面板。退出桌宠：在 Windows 通知区域（含隐藏图标区域）右键太空人图标，或右键宠物选择 **退出桌宠**；面板内的退出按钮也会结束进程。没有自动启动或后台驻留机制。
 
-在 Windows 的 Visual Studio Build Tools（含 C++ 桌面开发组件）x64 Native Tools Command Prompt 中打开本文件夹，运行 `build-msvc.cmd`。生成 `OrbitPet.exe`。如已有 MinGW-w64，则可运行 `build-mingw.cmd`。
+本机联动默认关闭。点击开启联动后才监听 127.0.0.1:37641，同时在壁纸属性开启 Enable local Orbit Pet integration，之后可显示已有模拟资源状态并控制倍速、事件频率和暂停。第三方本机写入请求需要本次会话密钥。无外网连接；退出会停止桥接及计时器。
 
-直接双击 `OrbitPet.exe`：独立离线模式。点击像素太空人（或托盘图标）打开紧凑控制面板，直接选择 0.25×、0.5×、1×、2×、4× 倍速及随机事件档位，暂停/继续建造、暂停/继续走动、开启/断开联动或退出。拖曳太空人可改变桌面位置。没有聊天框、文本输入或云 AI。
+两个真实 x64 PE 文件均由经官方签名仓库校验的 Debian MinGW-w64 GCC 14 交叉编译。便携测试通过 16 种 DPI/工作区情况、240 个不重叠按钮命中、资源值格式及原 192 动画/协议回归。用户已在 Windows 实际打开旧 R1；此次 R2 新界面仍待 Windows 实机验证。此为私有候选，未公开发行。附源代码及 0BSD 许可证。如果 Windows 安全策略阻止运行，请先确认出处并遵循现有策略，不建议关闭防护。
 
-命令行可用 `OrbitPet.exe --bridge --scale=3`，比例可选择 2–5。
+R3（1.2.0.2 私有测试）：面板不再抢占前台焦点，保留鼠标按钮互动；壁纸仍可能被宿主暂停。联动启动/绑定失败显示实际 Winsock 错误，10048 为 37641 端口占用，10013 为访问被拒。显式开启联动后，可读取本机诊断地址 http://127.0.0.1:37641/status（只读，无需密钥）。面板显示「联动开启 · 等待数据」时，bind/listen 已成功，说明仍未收到壁纸遥测。R3 Windows 实际联动效果尚待验证。
 
-## 壁纸联动协议
+桌宠默认停在原地，保留待机动画和手动拖动。点击「开始走动」才启用自主走动。
 
-联动默认关闭。通过面板开启，或以 `--bridge` 启动，仅监听 `127.0.0.1:37641`，不对局域网或互联网开放，不主动访问网络，不读取壁纸或用户文件，不自启动。
+1.2.1：通过能力协商的 telemetry/v2 显示实际壁纸存档建设时间（天/时/分）；旧版保持原9字段，无时间信息时显示横杠。未加入重建按钮或接口；Windows新版本仍待实机验证。
 
-- `POST http://127.0.0.1:37641/event`，`Content-Type: text/plain`，正文 `dock`、`fault`、`repair`、`upgrade`、`celebrate` 或 `idle`。对接和升级触发庆祝，故障和维修触发维修动画。
-- `GET http://127.0.0.1:37641/command`，只读返回 `{"seq":0,"speed":1,"paused":false,"eventMode":"normal"}`。点击控制选项后，设置发生变化时 seq 增加。壁纸端需轮询并应用；未开启或没有支持此协议的壁纸时，桌宠仍然独立运行。
-- 只接受无 Origin 请求、`null` 文件源，以及本机 localhost/127.0.0.1 和 Lively WebView2 生成的十六进制前缀 .localhost 的 HTTP(S) 源。拒绝外站网页、未知事件、超长正文和其他路径。无网络数据上传或持久化。
-
-本源码可以使用 0BSD 许可自由修改，兼容 GPLv3。
-
-## 已验证与待验证
-
-Linux 下 `g++ -std=c++17 -O2 -Wall -Wextra -pedantic tests.cpp -o pet-tests && ./pet-tests` 已通过 192 种动画状态及 HTTP/命令解析、CORS 测试（含 Lively WebView2 本地虚拟主机与公网伪装拒绝）。本云端没有 Windows SDK、MinGW 或 Wine，因此尚未实际编译 Win32 可执行文件，也没有在 Windows 桌面运行验证。请在 Windows 上用上述构建脚本编译运行。
-
-## 第三方桌宠或本机程序控制壁纸
-
-联动开启后，`GET /status` 返回安全状态（API 版本、联动开启、当前设置、是否要求写入密钥），`GET /command` 返回当前设置，均不返回密钥。桌宠面板中的「复制密钥」按钮会将本次联动随机生成的 32 位十六进制密钥复制到本机剪贴板；断开再开启联动会生成新密钥。
-
-第三方程序只有持有该密钥才能写入：向 `POST http://127.0.0.1:37641/command` 提交 `Content-Type: application/x-www-form-urlencoded`、请求头 `X-Orbit-Key: <本机密钥>`，正文例如 `speed=2&paused=false&eventMode=low`。三个字段可独立提供，速度仅 0.25/0.5/1/2/4，暂停仅 true/false，随机事件仅 off/low/normal/high。成功返回 HTTP 200 和当前设置 JSON；无有效密钥返回 401，非法字段或取值返回 400。状态变化原子更新，不接受任意命令或程序执行。
-
-例如，Windows PowerShell 本地调用（将 `$key` 替换成自己复制的密钥）：
-
-```powershell
-$key = '自己的32位密钥'
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:37641/command -Headers @{'X-Orbit-Key'=$key} -ContentType 'application/x-www-form-urlencoded' -Body 'speed=2&eventMode=low'
-```
-
-授权只影响本机壁纸的这三个设置。命令端口仍仅监听回环地址，不接收远程网页源。
-
-## 空间站资源显示（1.1.0）
-
-联动开启且壁纸端已开启「Enable local Orbit Pet integration」后，壁纸会通过本机 127.0.0.1:37641 向桌宠发送资源状态。点击桌宠打开选择面板，下方资源区实时显示燃料量与上限、发电与耗电、储能容量、累计货运与已经用于升级的组件、建造舱段数量和故障状态。资源数字均为壁纸已有的模拟单位，并非真实升、千瓦或千瓦时。当前没有独立电池荷电量模型，因此仅显示储能容量；没有添加水、氧气、热控等新系统。
-
-`POST /telemetry` 使用 `Content-Type: text/plain`，仅允许九个约定字段，每秒至多一次，正文最多 256 字节。例如：
-
-```text
-fuel=10.000&fuelCapacity=12.000&generation=24.000&load=3.500&bufferCapacity=18.000&cargoDelivered=32.000&kitsUsed=6&installed=29&status=normal
-```
-
-状态仅可为 normal、fault、impact、depart、replace。未知、重复、缺失字段或非法数值会拒绝；该接口只更新资源显示，不执行命令或写入任何文件。控制接口仍要求本机密钥。断开联动或超过 5.5 秒未收到资源更新时，显示空值和明确的连接状态。
+建造倍速仅提供 1×、2×、4×。旧版 0.25×/0.5× 指令安全归一到 1×，不重置进度，不改正式壁纸基础时间单位。

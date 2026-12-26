@@ -1,0 +1,83 @@
+{
+  "version": "1.2.1",
+  "architecture": "Windows x64 PE32+ GUI",
+  "nativeWindowsRuntimeTested": false,
+  "compiler": "verified Debian MinGW GCC 14 POSIX",
+  "tests": {
+    "spriteParserCORS": "192 states PASS",
+    "DPI": "16 cases 208 nonoverlap targets",
+    "speed": "1/2/4 only, old speed values normalize to 1 PASS",
+    "elapsed": "v1/v2 PASS",
+    "crossProtocol": "actual JS new and old C++ parser PASS, paused requests 0"
+  },
+  "files": {
+    "GuidaoChongwu_OrbitPet.exe": {
+      "bytes": 1013077,
+      "sha256": "221eea8a936f061e825056f6721e71e7712ff2fe292c6eef90fb956dfaad18a2"
+    },
+    "OrbitPet.exe": {
+      "bytes": 1013077,
+      "sha256": "4ee5daf2d9162013443319c5ebb6371ceab5ee0353bd389d953e5cca75af9549"
+    },
+    "orbit_pet.cpp": {
+      "bytes": 26533,
+      "sha256": "7dbd5113c06d54dfd59dd0eb1fa9ae9bfaff6730399b72120098dbf31562c500"
+    },
+    "pet_core.hpp": {
+      "bytes": 17551,
+      "sha256": "7c89daadade7645229a7e7986bf499a9c4fb056c6c93bceb022823167806728a"
+    },
+    "panel_layout.hpp": {
+      "bytes": 2689,
+      "sha256": "45dc0a0115f0154affb480bc4cfd133eef01f02825b9ed57b5b176e61c08b528"
+    },
+    "tests.cpp": {
+      "bytes": 7189,
+      "sha256": "c8e66cabcd2fc7196b8979ba2d533fe21b044b5d03230efa5144b7fea53688a6"
+    },
+    "tests-panel.cpp": {
+      "bytes": 1602,
+      "sha256": "d457909ffb35ebf020426a5cea9580609db183f5bb648564e324ea51db4096b2"
+    },
+    "tests-elapsed.cpp": {
+      "bytes": 1745,
+      "sha256": "d11f4ebc1a34c477a691d1338f396aae57bbc6c70bd5ad39b08f33c545f2e763"
+    },
+    "tests-speed.cpp": {
+      "bytes": 1338,
+      "sha256": "f6f942d2bc8ae4685f000eff5794cdd5ad55b2b4ef6051ba8cf137577a559773"
+    },
+    "bridge-parser-probe.cpp": {
+      "bytes": 360,
+      "sha256": "73bccafcbde6b796980c38df4cbcbc400a5d78bb9b30f6b7a23bd829cabfc875"
+    },
+    "qa-cross-protocol.cjs": {
+      "bytes": 2800,
+      "sha256": "ef174c5bac1d74c93d5895466025b623d940d0aa85872cd6823c8f227e8435d4"
+    },
+    "README.md": {
+      "bytes": 3088,
+      "sha256": "2c3b8d49027549dae311a83817149613f254c7f1f45022c93718cd679b004407"
+    },
+    "README.zh-CN.md": {
+      "bytes": 2567,
+      "sha256": "dee202413e1ffb8274823390e0a869db2175ec3477b96c4557ae491f4e03dc63"
+    },
+    "LICENSE.txt": {
+      "bytes": 667,
+      "sha256": "7470e0e28bf2e50e0df03fe328cba7d766820f7c2becf7ca4faa0cc1495a0d99"
+    },
+    "build-mingw.cmd": {
+      "bytes": 422,
+      "sha256": "e4eb729126634bf8185d86a6986a9e1b7d14476a57b6a2169c2df31f7fcfcd4c"
+    },
+    "build-msvc.cmd": {
+      "bytes": 601,
+      "sha256": "7649b114e871343f2931f3ea8fff4aa210c3ffcb67375426a3952dcdeeafb1ba"
+    },
+    "sprite-preview.png": {
+      "bytes": 24170,
+      "sha256": "b9185297281b66642db61dd09c0d409bd92dc0451062566c44dc7d39631acfb6"
+    }
+  }
+}
