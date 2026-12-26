@@ -12,7 +12,7 @@ function cleanHistory(value){
  }
  return a
 }
-function makeEvents({history,seed=DEFAULT,initial=START,rateSwitch=0}={}){
+function legacyEvents({history,seed=DEFAULT,initial=START,rateSwitch=0}={}){
  rateSwitch=Number.isSafeInteger(rateSwitch)&&rateSwitch>=0?rateSwitch:0;
  let changes=cleanHistory(history),records=[],next=Math.max(START,Math.floor(initial)||START),lost=0;
  initial=next;seed=seed>>>0;
@@ -47,6 +47,7 @@ function makeEvents({history,seed=DEFAULT,initial=START,rateSwitch=0}={}){
  }
  return {at,hash:random,modeAt,setMode,get history(){return changes.map(r=>r.slice())},seed,initial,rateSwitch}
 }
+function makeEvents(options={}){return global.OrbitEventCheckpoint?.make?global.OrbitEventCheckpoint.make(options):legacyEvents(options)}
 function localContext(){
  const l=global.location;if(!l)return false;
  if(l.protocol==='file:')return true;
@@ -71,11 +72,12 @@ function open(opts={}){
  const save=opts.save||null,step=Number(opts.step)||20,time=typeof opts.elapsed==='function'?opts.elapsed:()=>save?save.elapsed():0;
  const rateSwitch=save?(save.eventRateSwitch??(Math.floor(Math.max(0,time())/step)+1)):0;
  if(save?.setEventRateSwitch&&save.eventRateSwitch===null)save.setEventRateSwitch(rateSwitch);
- const events=makeEvents({history:save?.eventModes||opts.history,rateSwitch}),fetcher=typeof opts.fetch==='function'?opts.fetch:typeof global.fetch==='function'?global.fetch.bind(global):null,allowed=localContext()&&!!fetcher,manual=opts.manual===true;
+ let eventStorage=null;if(save){try{eventStorage=opts.eventStorage===undefined?global.localStorage:opts.eventStorage}catch{}}
+ const events=makeEvents({history:save?.eventModes||opts.history,rateSwitch,storage:eventStorage,storageKey:opts.eventStorageKey||'orbital-workshop-events-checkpoint-v120',autoCheckpoint:!!eventStorage}),fetcher=typeof opts.fetch==='function'?opts.fetch:typeof global.fetch==='function'?global.fetch.bind(global):null,allowed=localContext()&&!!fetcher,manual=opts.manual===true;
  const pauseRate=save?.rate??1;
  let active=false,connected=false,suspended=false,generation=0,timer=null,busy=false,telemetryBusy=false,lastTelemetry=-Infinity,failures=0,last=null,command={seq:0,speed:speeds.includes(pauseRate)?pauseRate:1,paused:pauseRate===0,eventMode:events.modeAt(Math.floor(Math.max(0,time())/step)+1)};
  const schedule=()=>{if(!active||suspended||manual||timer!==null||!global.setTimeout)return;timer=global.setTimeout(()=>{timer=null;void poll()},Math.min(8000,1000*2**Math.min(3,failures)))};
- function applyMode(mode){if(events.setMode(mode,Math.max(0,time())/step)){if(save?.setEventModes)save.setEventModes(events.history);return true}return false}
+ function applyMode(mode){if(events.setMode(mode,Math.max(0,time())/step)){if(save?.setEventModes)save.setEventModes(events.history);events.checkpoint?.();return true}return false}
  function apply(c){
   if(!validCommand(c))return false;
   if(last&&last.seq===c.seq&&last.speed===c.speed&&last.paused===c.paused&&last.eventMode===c.eventMode)return true;
@@ -144,7 +146,8 @@ function open(opts={}){
  }
  if(opts.enabled===true&&allowed)setEnabled(true);
  else if(save?.controlled||events.history.length)restoreNormal();
- return {events,poll,notify,telemetry,setEnabled,suspend(on){on=on===true;if(suspended===on)return;suspended=on;generation++;if(timer!==null){global.clearTimeout?.(timer);timer=null}if(suspended){connected=false;}else if(active&&!manual&&!busy){void poll();}},get suspended(){return suspended},get enabled(){return active},get connected(){return connected},get available(){return allowed},get command(){return {...command}},close(){setEnabled(false)}}
+ if(eventStorage&&typeof global.addEventListener==='function'){global.addEventListener('pagehide',()=>events.checkpoint?.());global.addEventListener('beforeunload',()=>events.checkpoint?.());}
+ return {events,poll,notify,telemetry,setEnabled,prewarmEvents:(cycle,settings)=>events.prewarm?.(cycle,settings)??Promise.resolve(true),suspend(on){on=on===true;if(suspended===on)return;suspended=on;generation++;if(timer!==null){global.clearTimeout?.(timer);timer=null}if(suspended){connected=false;events.checkpoint?.();}else if(active&&!manual&&!busy){void poll();}},get suspended(){return suspended},get enabled(){return active},get connected(){return connected},get available(){return allowed},get command(){return {...command}},close(){setEnabled(false)}}
 }
 global.OrbitBridge={open,makeEvents,validCommand,telemetryForm};
 })(window);
