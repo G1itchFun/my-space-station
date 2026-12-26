@@ -1,6 +1,6 @@
 (function(global){
 'use strict';
-const modes=['off','low','normal','high'],speeds=[.25,.5,1,2,4],eventsAllowed=['dock','fault','repair','upgrade','celebrate','idle'],base='http://127.0.0.1:37641',DEFAULT=0x4f524249,START=14;
+const modes=['off','low','normal','high'],speeds=[1,2,4],legacySpeeds=[.25,.5],eventsAllowed=['dock','fault','repair','upgrade','celebrate','idle'],base='http://127.0.0.1:37641',DEFAULT=0x4f524249,START=14;
 const priorFrequencies={off:[Infinity,Infinity],low:[8000,2000],normal:[2000,500],high:[500,125]},frequencies={off:[Infinity,Infinity],low:[4000,60],normal:[1200,15],high:[400,6]};
 const modeValid=m=>modes.includes(m);
 function cleanHistory(value){
@@ -54,7 +54,7 @@ function localContext(){
  if(['http:','https:'].includes(l.protocol)&&(['localhost','127.0.0.1'].includes(l.hostname)||/^[0-9a-f]{1,63}\.localhost$/i.test(l.hostname)))return true;
  return (l.protocol==='about:'||l.protocol==='blob:')&&l.origin==='null'
 }
-function validCommand(c){return c&&typeof c==='object'&&!Array.isArray(c)&&Number.isSafeInteger(c.seq)&&c.seq>=0&&speeds.includes(c.speed)&&typeof c.paused==='boolean'&&modeValid(c.eventMode)}
+function validCommand(c){return c&&typeof c==='object'&&!Array.isArray(c)&&Number.isSafeInteger(c.seq)&&c.seq>=0&&(speeds.includes(c.speed)||legacySpeeds.includes(c.speed))&&typeof c.paused==='boolean'&&modeValid(c.eventMode)}
 const telemetryNumbers=['fuel','fuelCapacity','generation','load','bufferCapacity','cargoDelivered','kitsUsed','installed'],telemetryStates=['normal','fault','impact','depart','replace'];
 function telemetryForm(snapshot){
  if(!snapshot||typeof snapshot!=='object'||Array.isArray(snapshot))return null;
@@ -75,11 +75,11 @@ function open(opts={}){
  let eventStorage=null;if(save){try{eventStorage=opts.eventStorage===undefined?global.localStorage:opts.eventStorage}catch{}}
  const events=makeEvents({history:save?.eventModes||opts.history,rateSwitch,storage:eventStorage,storageKey:opts.eventStorageKey||'orbital-workshop-events-checkpoint-v120',autoCheckpoint:!!eventStorage}),fetcher=typeof opts.fetch==='function'?opts.fetch:typeof global.fetch==='function'?global.fetch.bind(global):null,allowed=localContext()&&!!fetcher,manual=opts.manual===true;
  const pauseRate=save?.rate??1;
- let active=false,connected=false,suspended=false,generation=0,timer=null,busy=false,telemetryBusy=false,lastTelemetry=-Infinity,failures=0,last=null,command={seq:0,speed:speeds.includes(pauseRate)?pauseRate:1,paused:pauseRate===0,eventMode:events.modeAt(Math.floor(Math.max(0,time())/step)+1)};
+ let active=false,connected=false,suspended=false,progressProtocol=0,generation=0,timer=null,busy=false,telemetryBusy=false,lastTelemetry=-Infinity,failures=0,last=null,command={seq:0,speed:speeds.includes(pauseRate)?pauseRate:1,paused:pauseRate===0,eventMode:events.modeAt(Math.floor(Math.max(0,time())/step)+1)};
  const schedule=()=>{if(!active||suspended||manual||timer!==null||!global.setTimeout)return;timer=global.setTimeout(()=>{timer=null;void poll()},Math.min(8000,1000*2**Math.min(3,failures)))};
  function applyMode(mode){if(events.setMode(mode,Math.max(0,time())/step)){if(save?.setEventModes)save.setEventModes(events.history);events.checkpoint?.();return true}return false}
  function apply(c){
-  if(!validCommand(c))return false;
+  if(!validCommand(c))return false;if(legacySpeeds.includes(c.speed))c={...c,speed:1};
   if(last&&last.seq===c.seq&&last.speed===c.speed&&last.paused===c.paused&&last.eventMode===c.eventMode)return true;
   const desired=c.paused?0:c.speed;
   if(save?.setRate&&(save.rate!==desired||!save.controlled))save.setRate(desired,true);
@@ -96,7 +96,7 @@ function open(opts={}){
  }
  function setEnabled(on){
   on=on===true&&allowed;if(on===active)return active;
-  active=on;generation++;connected=false;failures=0;last=null;lastTelemetry=-Infinity;
+  active=on;generation++;connected=false;progressProtocol=0;failures=0;last=null;lastTelemetry=-Infinity;
   if(timer!==null){global.clearTimeout?.(timer);timer=null}
   if(active){if(!suspended&&!manual&&!busy)void poll()}else restoreNormal();
   return active
@@ -127,8 +127,8 @@ function open(opts={}){
    const raw=res.data;
    const c=JSON.parse(raw);if(!validCommand(c))throw Error('Invalid local command');
    if(!active||g!==generation)return false;
-   apply(c);connected=true;failures=0;return true
-  }catch{if(g===generation){connected=false;failures++}return false}
+   apply(c);progressProtocol=c.progressProtocol===1?1:0;connected=true;failures=0;return true
+  }catch{if(g===generation){connected=false;progressProtocol=0;failures++}return false}
   finally{busy=false;schedule()}
  }
  async function notify(event){
@@ -136,18 +136,19 @@ function open(opts={}){
   try{const response=await request('/event',{method:'POST',headers:{'Content-Type':'text/plain'},body:event});return response.status===204}catch{return false}
  }
  async function telemetry(snapshot){
-  if(!active||!connected||telemetryBusy)return false;
-  const body=telemetryForm(snapshot);if(body===null)return false;
+  if(!active||!connected||suspended||telemetryBusy)return false;
+  let body=telemetryForm(snapshot),path='/telemetry';if(body===null)return false;
+  if(progressProtocol===1&&save){let elapsed;try{elapsed=Math.floor(save.elapsed())}catch{}if(Number.isSafeInteger(elapsed)&&elapsed>=0){const extended=body+'&elapsedSeconds='+String(elapsed);if(extended.length<=288){body=extended;path='/telemetry/v2';}}}
   const now=global.performance?.now?.()??Date.now();
   if(now-lastTelemetry<1000&&now>=lastTelemetry)return false;
   lastTelemetry=now;telemetryBusy=true;const g=generation;
-  try{const response=await request('/telemetry',{method:'POST',headers:{'Content-Type':'text/plain'},body});return active&&g===generation&&response.status===204}catch{return false}
+  try{const response=await request(path,{method:'POST',headers:{'Content-Type':'text/plain'},body});return active&&g===generation&&response.status===204}catch{return false}
   finally{telemetryBusy=false}
  }
  if(opts.enabled===true&&allowed)setEnabled(true);
  else if(save?.controlled||events.history.length)restoreNormal();
  if(eventStorage&&typeof global.addEventListener==='function'){global.addEventListener('pagehide',()=>events.checkpoint?.());global.addEventListener('beforeunload',()=>events.checkpoint?.());}
- return {events,poll,notify,telemetry,setEnabled,prewarmEvents:(cycle,settings)=>events.prewarm?.(cycle,settings)??Promise.resolve(true),suspend(on){on=on===true;if(suspended===on)return;suspended=on;generation++;if(timer!==null){global.clearTimeout?.(timer);timer=null}if(suspended){connected=false;events.checkpoint?.();}else if(active&&!manual&&!busy){void poll();}},get suspended(){return suspended},get enabled(){return active},get connected(){return connected},get available(){return allowed},get command(){return {...command}},close(){setEnabled(false)}}
+ return {events,poll,notify,telemetry,setEnabled,prewarmEvents:(cycle,settings)=>events.prewarm?.(cycle,settings)??Promise.resolve(true),suspend(on){on=on===true;if(suspended===on)return;suspended=on;generation++;if(timer!==null){global.clearTimeout?.(timer);timer=null}if(suspended){connected=false;progressProtocol=0;events.checkpoint?.();}else if(active&&!manual&&!busy){void poll();}},get suspended(){return suspended},get enabled(){return active},get connected(){return connected},get progressProtocol(){return progressProtocol},get available(){return allowed},get command(){return {...command}},close(){setEnabled(false)}}
 }
 global.OrbitBridge={open,makeEvents,validCommand,telemetryForm};
 })(window);

@@ -1,6 +1,6 @@
 (function(global){
 'use strict';
-const W=28,H=34,SPEEDS=[.25,.5,1,2,4],MODES=['off','low','normal','high'];
+const W=28,H=34,SPEEDS=[1,2,4],MODES=['off','low','normal','high'];
 const P={ink:'#1b2435',dark:'#323e53',gray:'#92a1b1',light:'#d9e0df',white:'#fff9e9',visor:'#173655',blue:'#4176a7',ice:'#a0e3ee',red:'#c9514f',gold:'#f2c450'};
 function sprite(canvas,motion='idle',frame=0,dir=1){
  const c=canvas.getContext?canvas.getContext('2d'):canvas;c.clearRect(0,0,W,H);c.save();if(dir<0){c.translate(W,0);c.scale(-1,1)}
@@ -59,7 +59,7 @@ const CSS=`
 .group{display:grid;grid-template-columns:1fr;gap:3px;margin:7px 0}
 .label{font-weight:700;font-size:10px;letter-spacing:.045em;color:#91a5b8;text-transform:uppercase}
 .choices{display:grid;gap:3px}
-.choices.speed{grid-template-columns:repeat(5,minmax(0,1fr))}
+.choices.speed{grid-template-columns:repeat(3,minmax(0,1fr))}
 .choices.event{grid-template-columns:repeat(4,minmax(0,1fr))}
 .choice,.pause{appearance:none;border:1px solid #52677e;border-top:2px solid #72879e;border-left:2px solid #72879e;border-right:2px solid #0a111b;border-bottom:2px solid #0a111b;background:#2b3b4f;padding:5px 2px;color:#dbe4eb;line-height:1.1;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;min-width:0;white-space:nowrap}
 .choice[aria-pressed=true]{background:#adcce0;border-top-color:#dae8ee;border-left-color:#dae8ee;border-right-color:#46647d;border-bottom-color:#46647d;color:#122131}
@@ -171,7 +171,7 @@ function open(opts={}){
   toggle.addEventListener('click',()=>openEdit(!openedEdit));check.addEventListener('click',previewBuild);submit.addEventListener('click',submitBuild);editor={open:openEdit,preview:previewBuild,submit:submitBuild,dispose:disposeExternal,get opened(){return openedEdit},get draft(){return draft()}};
  }
  wrap.append(panel,pet);root.appendChild(wrap);(opts.mount||doc.body).appendChild(host);
- const valid=s=>({speed:SPEEDS.includes(s?.speed)?s.speed:state.speed,paused:typeof s?.paused==='boolean'?s.paused:state.paused,eventMode:MODES.includes(s?.eventMode)?s.eventMode:state.eventMode});
+ const valid=s=>({speed:SPEEDS.includes(s?.speed)?s.speed:[.25,.5].includes(s?.speed)?1:state.speed,paused:typeof s?.paused==='boolean'?s.paused:state.paused,eventMode:MODES.includes(s?.eventMode)?s.eventMode:state.eventMode});
  function updateControls(){for(const [v,q] of speedButtons)q.setAttribute('aria-pressed',String(v===state.speed));for(const [v,q] of eventButtons)q.setAttribute('aria-pressed',String(v===state.eventMode));pause.setAttribute('aria-pressed',String(state.paused));pause.textContent=state.paused?t.resume:t.pause}
  function markError(){errorUntil=Date.now()+1800;hint.textContent=t.reject;hint.hidden=false;hint.classList.add('error')}
  function applyResult(result,before){if(result===false){state=before;markError()}else if(result&&typeof result==='object')state=valid(result);commandPending=false;updateControls()}
