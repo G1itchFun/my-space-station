@@ -20,10 +20,10 @@ function mask(data){
   return out;
 }
 function exposure(eclipse,emissive=0,localLight=0){
-  const e=clamp(eclipse),m=clamp(emissive),local=clamp(localLight);return 1-e*(1-Math.max(.05+.41*m,local));
+  const e=clamp(eclipse),m=clamp(emissive),local=clamp(localLight);return 1-e*(1-Math.max(.20+.26*m,local));
 }
 function apply(rgb,eclipse,emissive=0,localLight=0){
   const f=exposure(eclipse,emissive,localLight);return rgb.map(v=>clamp(v*f));
 }
-global.OrbitLighting={nightHull:.05,nightLamp:.46,triangle,mask,exposure,factor:(emissive,eclipse,localLight=0)=>exposure(eclipse,emissive,localLight),apply,isMarker};
+global.OrbitLighting={nightHull:.20,nightLamp:.46,triangle,mask,exposure,factor:(emissive,eclipse,localLight=0)=>exposure(eclipse,emissive,localLight),apply,isMarker};
 })(typeof window!=='undefined'?window:globalThis);

@@ -63,7 +63,7 @@
       float high = max(vColor.r,max(vColor.g,vColor.b));
       float low = min(vColor.r,min(vColor.g,vColor.b));
       float emit = smoothstep(.32,.64,high)*smoothstep(.18,.46,high-low);
-      col *= uStrictLighting>.5 ? mix(1.0-uLampOverride*step(.5,vEmissive)*(1.0-max(.18,uLampPulse)),max(.05+.41*step(.5,vEmissive)*uLampPulse,uLocalLight),uEclipse) : 1.0-uEclipse*.22*(1.0-emit);
+      col *= uStrictLighting>.5 ? mix(1.0-uLampOverride*step(.5,vEmissive)*(1.0-max(.18,uLampPulse)),max(.20+.26*step(.5,vEmissive)*uLampPulse,uLocalLight),uEclipse) : 1.0-uEclipse*.22*(1.0-emit);
       gl_FragColor = vec4(clamp(col,0.0,1.0),1.0);
     }`;
   const norm = (v) => { const n=Math.hypot(...v)||1; return v.map(x=>x/n); };
