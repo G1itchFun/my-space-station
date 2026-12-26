@@ -1,0 +1,28 @@
+{
+  "version": "1.1.0",
+  "template": "src/integration/template.html",
+  "scripts": [
+    "src/render/background.js",
+    "src/render/lighting.js",
+    "src/render/engine-webgl.js",
+    "src/render/engine-cpu.js",
+    "src/render/display.js",
+    "src/models/station.js",
+    "src/simulation/service.js",
+    "src/simulation/save.js",
+    "src/simulation/batch.js",
+    "src/simulation/events.js",
+    "src/integration/bridge.js",
+    "src/models/cargo.js",
+    "src/models/vector-nozzle.js",
+    "src/models/thermal-blanket.js",
+    "src/models/core-cover.js",
+    "src/models/courier.js",
+    "src/simulation/courier-route.js",
+    "src/models/robot-bay.js",
+    "src/simulation/approach.js",
+    "src/simulation/upgrade-animation.js",
+    "src/simulation/solar-tracking.js",
+    "src/integration/main.js"
+  ]
+}
