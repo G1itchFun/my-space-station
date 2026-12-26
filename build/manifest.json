@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.1.1",
   "template": "src/integration/template.html",
   "scripts": [
     "src/render/background.js",
@@ -15,14 +15,20 @@
     "src/integration/bridge.js",
     "src/models/cargo.js",
     "src/models/vector-nozzle.js",
+    "src/models/vector-nozzles-eight.js",
     "src/models/thermal-blanket.js",
     "src/models/core-cover.js",
+    "src/simulation/cover-installation.js",
+    "src/models/core-light-zones.js",
     "src/models/courier.js",
+    "src/models/courier-lights.js",
     "src/simulation/courier-route.js",
     "src/models/robot-bay.js",
     "src/simulation/approach.js",
+    "src/simulation/approach-turn.js",
     "src/simulation/upgrade-animation.js",
     "src/simulation/solar-tracking.js",
+    "src/integration/web-pet.js",
     "src/integration/main.js"
   ]
 }
