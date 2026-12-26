@@ -210,7 +210,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(*result)
 
 def main():
-    parser=argparse.ArgumentParser(description='Local Orbital Workshop structured construction broker')
+    parser=argparse.ArgumentParser(description='Local My Space Station structured construction broker')
     parser.add_argument('--port',type=int,default=37642)
     args=parser.parse_args()
     if not 1024<=args.port<=65535:

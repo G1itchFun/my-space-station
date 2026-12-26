@@ -1,6 +1,6 @@
 # Optional local AI construction bridge
 
-**Preview only in this release.** Orbital Workshop runs offline without this service. The formal Wallpaper Engine wallpaper has no trusted authorization UI for the external construction endpoint yet. Do not put a token in a wallpaper URL, project properties, source code, save or public repository. The native desktop pet's existing telemetry/control interface is separate.
+**Preview only in this release.** My Space Station runs offline without this service. The formal Wallpaper Engine wallpaper has no trusted authorization UI for the external construction endpoint yet. Do not put a token in a wallpaper URL, project properties, source code, save or public repository. The native desktop pet's existing telemetry/control interface is separate.
 
 ## Start a session
 
@@ -55,3 +55,6 @@ print(state["state"])
 ## Verification and future scope
 
 Maintainers: run `python AIBridge/qa-broker.py Source/Wallpaper` from the extracted package root (Node.js 18+ required for test only). It runs a real local Python HTTP server and actual current JS construction runtime, verifies preview, queue, idempotence, storage, role isolation, bad Host/origin, limits and suspension. No user computer tests are implied.
+
+
+Repository / 项目仓库: https://github.com/G1itchFun/my-space-station

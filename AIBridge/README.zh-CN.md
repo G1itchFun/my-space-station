@@ -39,3 +39,6 @@
 ## 测试及后续
 
 维护者在解压根目录运行 `python AIBridge/qa-broker.py Source/Wallpaper`（测试另需 Node.js 18+）。测试会运行真实本地 HTTP 和真实建造 JS，检查预览、提交、幂等、存档、密钥隔离、远程来源/Host 拒绝、限流与后台停止。
+
+
+Repository / 项目仓库: https://github.com/G1itchFun/my-space-station
