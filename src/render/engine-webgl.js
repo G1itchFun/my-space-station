@@ -6,6 +6,8 @@
     attribute vec3 aNormal;
     attribute vec3 aColor;
     attribute float aEmissive;
+    attribute vec3 aOffset;
+    uniform float uBatch;
     uniform vec3 uPosition;
     uniform vec3 uScale;
     uniform vec2 uRotation;
@@ -29,7 +31,7 @@
                  -uRotation.y*p.x + uRotation.x*p.z);
     }
     void main() {
-      vec3 p = rotateY(aPosition * uScale) + uPosition - uTarget;
+      vec3 p = rotateY(aPosition * uScale) + (uBatch > .5 ? aOffset : uPosition) - uTarget;
       gl_Position = vec4(dot(p,uRight)/uSize.x + uXOffset,
                          dot(p,uUp)/uSize.y, -dot(p,uEye)/uDepth, 1.0);
       vNormal = normalize(rotateY(aNormal / max(abs(uScale), vec3(.00001))));
@@ -115,12 +117,12 @@
       if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw Error('Orbit program: '+gl.getProgramInfoLog(p));
       this.program=p; gl.useProgram(p);
       this.a={}; this.u={};
-      ['aPosition','aNormal','aColor','aEmissive'].forEach(n=>this.a[n]=gl.getAttribLocation(p,n));
-      ['uPosition','uScale','uRotation','uTarget','uRight','uUp','uEye','uSize','uDepth','uXOffset','uEclipse','uStrictLighting','uLocalLight','uLampPulse','uLampOverride'].forEach(n=>this.u[n]=gl.getUniformLocation(p,n));
+      ['aPosition','aNormal','aColor','aEmissive','aOffset'].forEach(n=>this.a[n]=gl.getAttribLocation(p,n));
+      ['uPosition','uScale','uRotation','uTarget','uRight','uUp','uEye','uSize','uDepth','uXOffset','uEclipse','uStrictLighting','uLocalLight','uLampPulse','uLampOverride','uBatch'].forEach(n=>this.u[n]=gl.getUniformLocation(p,n));
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE);
       gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);this.uintIndices=!!gl.getExtension('OES_element_index_uint');this.strictLighting=!!global.OrbitLighting;
       gl.disable(gl.BLEND); gl.clearColor(0,0,0,0);
-      this.resize();
+      this.batchRuns=[];this.batchReady=typeof gl.disableVertexAttribArray==='function'&&this.a.aOffset>=0;this.resize();
     }
     resize() {
       const c=this.canvas;
@@ -140,7 +142,7 @@
       const mask=this.strictLighting?global.OrbitLighting.mask(data):null;
       for(let i=0,j=0;i<data.length;i+=9,j+=10){packed.set(data.subarray(i,i+9),j);packed[j+9]=mask?mask[Math.floor(i/27)]:0;for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],data[i+k]);hi[k]=Math.max(hi[k],data[i+k]);}}
       gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STATIC_DRAW);
-      return {buffer,count:data.length/9,data,bounds:[lo,hi],indices:new Map()};
+      return {buffer,count:data.length/9,data,bounds:[lo,hi],indices:new Map(),mask};
     }
     disposeMesh(mesh) {if(mesh&&mesh.buffer){this.gl.deleteBuffer(mesh.buffer);for(const x of mesh.indices.values())this.gl.deleteBuffer(x.buffer);mesh.indices.clear();}}
     frontIndex(mesh,sc,co,si,dir){
@@ -152,7 +154,25 @@
       for(let j=0;j<mesh.count;j+=3){const k=j*9;if(d[k+3]*view[0]+d[k+4]*view[1]+d[k+5]*view[2]>=-1e-6){idx[n++]=j;idx[n++]=j+1;idx[n++]=j+2;}}
       const buffer=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx.subarray(0,n),gl.STATIC_DRAW);
       if(mesh.indices.size>=4){const old=mesh.indices.keys().next().value;gl.deleteBuffer(mesh.indices.get(old).buffer);mesh.indices.delete(old);}
-      item={buffer,count:n,type:wide?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT};mesh.indices.set(key,item);return item;
+      item={buffer,count:n,type:wide?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,vertices:idx.subarray(0,n)};mesh.indices.set(key,item);return item;
+    }
+    _batchMatch(run,entries,dir){
+      if(!run||run.entries.length!==entries.length||run.dir!==dir)return false;
+      for(let i=0;i<entries.length;i++){const a=run.entries[i],b=entries[i];if(a.mesh!==b.mesh||a.ind!==b.ind||a.pos[0]!==b.pos[0]||a.pos[1]!==b.pos[1]||a.pos[2]!==b.pos[2])return false;}
+      return true;
+    }
+    _batchRun(entries,dir,old){
+      if(this._batchMatch(old,entries,dir))return old;
+      if(old)this.gl.deleteBuffer(old.buffer);
+      const gl=this.gl,count=entries.reduce((n,e)=>n+(e.ind?e.ind.count:e.mesh.count),0),d=new Float32Array(count*13);let j=0;
+      for(const e of entries){const raw=e.mesh.data,indices=e.ind?.vertices,vertices=e.ind?.count??e.mesh.count,mask=e.mesh.mask;
+        for(let i=0;i<vertices;i++){const k=(indices?indices[i]:i)*9;for(let q=0;q<9;q++)d[j+q]=raw[k+q];d[j+9]=mask?mask[Math.floor(k/27)]:0;d[j+10]=e.pos[0];d[j+11]=e.pos[1];d[j+12]=e.pos[2];j+=13;}
+      }
+      const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);
+      return {buffer,count,dir,entries:entries.map(e=>({mesh:e.mesh,ind:e.ind,pos:e.pos.slice()}))};
+    }
+    _setAttributes(stride){
+      const gl=this.gl,a=this.a;gl.vertexAttribPointer(a.aPosition,3,gl.FLOAT,false,stride,0);gl.vertexAttribPointer(a.aNormal,3,gl.FLOAT,false,stride,12);gl.vertexAttribPointer(a.aColor,3,gl.FLOAT,false,stride,24);gl.vertexAttribPointer(a.aEmissive,1,gl.FLOAT,false,stride,36);
     }
     render(list,camera) {
       const gl=this.gl, u=this.u, a=this.a;
@@ -170,9 +190,9 @@
       gl.uniform2f(u.uSize,hw,hh); gl.uniform1f(u.uDepth,Math.max(50,hh*30)); gl.uniform1f(u.uXOffset,camera.xOffset||0);const eclipse=lightValue(camera.eclipse);gl.uniform1f(u.uEclipse,eclipse);
       gl.uniform1f(u.uStrictLighting,this.strictLighting?1:0);const lampPulse=eclipse>0?pulseValue(camera.lampPulse):1;
       gl.enableVertexAttribArray(a.aPosition);gl.enableVertexAttribArray(a.aNormal);gl.enableVertexAttribArray(a.aColor);gl.enableVertexAttribArray(a.aEmissive);
-      let total=0,submitted=0,culled=0,offscreen=0,calls=0,cached=0,cull=false;
-      const offset=camera.xOffset||0,depth=Math.max(50,hh*30);
-      for(const item of list) {
+      let total=0,submitted=0,culled=0,offscreen=0,calls=0,cached=0,cull=false,batches=0,batchedItems=0;
+      const offset=camera.xOffset||0,depth=Math.max(50,hh*30),visible=[];
+      for(const item of list){
         if(!item||!item.mesh||!item.mesh.count||item.visible===false)continue;
         const mesh=item.mesh,sc=item.scale===undefined?one:typeof item.scale==='number'?[item.scale,item.scale,item.scale]:item.scale,pos=item.pos||origin;
         const angle=item.rotationY||0,co=Math.cos(angle),si=Math.sin(angle);total+=mesh.count/3;
@@ -180,17 +200,33 @@
         if(item.static===true&&mesh.closed===undefined)solid(mesh);
         const canCull=mesh.closed===true&&sc.every(v=>v>0),ind=item.static===true&&canCull?this.frontIndex(mesh,sc,co,si,dir):null;
         if(ind&&ind.count===0){culled+=mesh.count/3;continue;}
-        if(canCull!==cull){if(canCull)gl.enable(gl.CULL_FACE);else gl.disable(gl.CULL_FACE);cull=canCull;}
-        gl.uniform1f(u.uLocalLight,lightValue(item.localLight));const alarm=Number.isFinite(item.lampPulse);gl.uniform1f(u.uLampOverride,alarm?1:0);gl.uniform1f(u.uLampPulse,alarm?lightValue(item.lampPulse):lampPulse);
-        gl.uniform3fv(u.uPosition,pos);gl.uniform3fv(u.uScale,sc);gl.uniform2f(u.uRotation,co,si);
-        gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);
-        gl.vertexAttribPointer(a.aPosition,3,gl.FLOAT,false,40,0);gl.vertexAttribPointer(a.aNormal,3,gl.FLOAT,false,40,12);gl.vertexAttribPointer(a.aColor,3,gl.FLOAT,false,40,24);gl.vertexAttribPointer(a.aEmissive,1,gl.FLOAT,false,40,36);
-        if(ind){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ind.buffer);gl.drawElements(gl.TRIANGLES,ind.count,ind.type,0);submitted+=ind.count/3;culled+=(mesh.count-ind.count)/3;cached++;}
-        else{gl.drawArrays(gl.TRIANGLES,0,mesh.count);submitted+=mesh.count/3;}
-        calls++;
+        const alarm=Number.isFinite(item.lampPulse),local=lightValue(item.localLight),pulse=alarm?lightValue(item.lampPulse):lampPulse,eligible=this.batchReady&&item.static===true&&angle===0&&sc.every(v=>v===1);
+        visible.push({mesh,sc,pos,co,si,canCull,ind,alarm,local,pulse,eligible,key:canCull+'|'+local+'|'+alarm+'|'+(alarm?pulse:0)});
       }
+      const useCull=e=>{if(e.canCull!==cull){if(e.canCull)gl.enable(gl.CULL_FACE);else gl.disable(gl.CULL_FACE);cull=e.canCull;}};
+      const uniforms=e=>{gl.uniform1f(u.uLocalLight,e.local);gl.uniform1f(u.uLampOverride,e.alarm?1:0);gl.uniform1f(u.uLampPulse,e.pulse)};
+      const count=e=>{submitted+=(e.ind?e.ind.count:e.mesh.count)/3;culled+=e.ind?(e.mesh.count-e.ind.count)/3:0;if(e.ind)cached++};
+      let runIndex=0;const ray=dir.join(',');
+      if(this.batchReady)gl.disableVertexAttribArray(a.aOffset);gl.uniform1f(u.uBatch,0);
+      for(let i=0;i<visible.length;){
+        const e=visible[i];let j=i+1;
+        if(e.eligible)while(j<visible.length&&visible[j].eligible&&visible[j].key===e.key)j++;
+        if(j-i>=3){
+          const run=visible.slice(i,j),batch=this._batchRun(run,ray,this.batchRuns[runIndex]);this.batchRuns[runIndex++]=batch;
+          useCull(e);uniforms(e);gl.uniform3fv(u.uPosition,origin);gl.uniform3fv(u.uScale,one);gl.uniform2f(u.uRotation,1,0);gl.uniform1f(u.uBatch,1);
+          gl.bindBuffer(gl.ARRAY_BUFFER,batch.buffer);this._setAttributes(52);gl.enableVertexAttribArray(a.aOffset);gl.vertexAttribPointer(a.aOffset,3,gl.FLOAT,false,52,40);
+          gl.drawArrays(gl.TRIANGLES,0,batch.count);gl.disableVertexAttribArray(a.aOffset);gl.uniform1f(u.uBatch,0);
+          for(const q of run)count(q);calls++;batches++;batchedItems+=run.length;i=j;
+        }else{
+          useCull(e);uniforms(e);gl.uniform3fv(u.uPosition,e.pos);gl.uniform3fv(u.uScale,e.sc);gl.uniform2f(u.uRotation,e.co,e.si);
+          gl.bindBuffer(gl.ARRAY_BUFFER,e.mesh.buffer);this._setAttributes(40);
+          if(e.ind){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,e.ind.buffer);gl.drawElements(gl.TRIANGLES,e.ind.count,e.ind.type,0);}else gl.drawArrays(gl.TRIANGLES,0,e.mesh.count);
+          count(e);calls++;i++;
+        }
+      }
+      for(let k=runIndex;k<this.batchRuns.length;k++)gl.deleteBuffer(this.batchRuns[k].buffer);this.batchRuns.length=runIndex;
       if(cull)gl.disable(gl.CULL_FACE);
-      this.stats={totalTriangles:total,submittedTriangles:submitted,backfaceTriangles:culled,offscreenItems:offscreen,drawCalls:calls,cachedItems:cached};
+      this.stats={totalTriangles:total,submittedTriangles:submitted,backfaceTriangles:culled,offscreenItems:offscreen,drawCalls:calls,cachedItems:cached,staticBatches:batches,batchedItems};
 
     }
   }

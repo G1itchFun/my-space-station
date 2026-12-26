@@ -25,11 +25,11 @@ function install(opts={}){
  if(global.OrbitBackground)global.OrbitBackground.prototype.resize=function(){
     const rect=this.canvas.getBoundingClientRect(),W=Math.max(1,Math.round(rect.width||this.canvas.clientWidth||global.innerWidth||480)),H=Math.max(1,Math.round(rect.height||this.canvas.clientHeight||global.innerHeight||270)),dpr=pixelRatio(),width=Math.max(1,Math.round(W*dpr)),height=Math.max(1,Math.round(H*dpr));
     if(this.W===width&&this.H===height)return false;
-    this.W=width;this.H=height;this.canvas.width=width;this.canvas.height=height;
+    this.W=width;this.H=height;
     this.h=Math.min(720,height);this.w=Math.max(160,Math.round(this.h*W/H));
-    this.sky.width=this.buf.width=this.w;this.sky.height=this.buf.height=this.h;
+    this.canvas.width=this.sky.width=this.buf.width=this.w;this.canvas.height=this.sky.height=this.buf.height=this.h;
     this.ctx.imageSmoothingEnabled=this.bc.imageSmoothingEnabled=false;
-    this.makeSky();this.makeSphere();this.lastComposite=-Infinity;return true;
+    this.makeSky();this.makeSphere();this.makeMoon();this.lastComposite=-Infinity;return true;
  };
  if(opts.palette!==false && typeof document!=='undefined' && document.body){
    const ns='http://www.w3.org/2000/svg';

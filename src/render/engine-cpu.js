@@ -33,7 +33,7 @@ class OrbitCpuEngine{
  resize(){const c=this.canvas,r=c.getBoundingClientRect(),p=Math.min(1.25,global.devicePixelRatio||1),w=Math.max(1,Math.round((r.width||c.clientWidth||c.width)*p)),h=Math.max(1,Math.round((r.height||c.clientHeight||c.height)*p));if(c.width!==w||c.height!==h){c.width=w;c.height=h;}this.width=w;this.height=h;return this;}
  mesh(data){if(!(data instanceof Float32Array))data=new Float32Array(data);if(data.length%27)throw Error('Orbit CPU: expected triangle stride 9');let rr=0,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];for(let i=0;i<data.length;i+=9){rr=Math.max(rr,data[i]*data[i]+data[i+1]*data[i+1]+data[i+2]*data[i+2]);for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],data[i+k]);hi[k]=Math.max(hi[k],data[i+k]);}}return {data,count:data.length/9,radius:Math.sqrt(rr),localBounds:[lo,hi],id:nextMeshId++,cache:new Map(),emission:global.OrbitLighting?global.OrbitLighting.mask(data):null};}
  disposeMesh(m){if(m&&m.cache)m.cache.clear();}
- _alloc(w,h){const n=w*h;this.image=this.ctx.createImageData(w,h);this.color=new Uint32Array(this.image.data.buffer);this.depth=new Float32Array(n);this.baseColor=new Uint32Array(n);this.baseDepth=new Float32Array(n);this.baseW=w;this.baseH=h;this.prev=[];this.baseCount=0;this.baseKey='';this.baseSig=[];this.prevDirty=null;}
+ _alloc(w,h){const n=w*h;this.image=this.ctx.createImageData(w,h);this.color=new Uint32Array(this.image.data.buffer);this.depth=new Float32Array(n);this.baseColor=new Uint32Array(n);this.baseDepth=new Float32Array(n);this.baseMaterial=new Uint32Array(n);this.materials=[];this.materialMap=new Map();this.baseBounds=null;this.baseShadeKey="";this.baseW=w;this.baseH=h;this.prev=[];this.baseCount=0;this.baseKey='';this.baseSig=[];this.prevDirty=null;}
  _template(mesh,sc,rot,cam){
    const key=cam.templateKey+'|'+sc.join(',')+'|'+rot;let out=mesh.cache.get(key);if(out)return out;
    const d=mesh.data,e=cam.e,r=cam.r,u=cam.u,s=1,c=Math.cos(rot),q=Math.sin(rot);
@@ -41,7 +41,7 @@ class OrbitCpuEngine{
    const Y0=-(u[0]*c-u[2]*q)*sc[0]*s,Y1=-u[1]*sc[1]*s,Y2=-(u[0]*q+u[2]*c)*sc[2]*s;
    const Z0=(e[0]*c-e[2]*q)*sc[0],Z1=e[1]*sc[1],Z2=(e[0]*q+e[2]*c)*sc[2];
    const ix=1/Math.max(.00001,Math.abs(sc[0])),iy=1/Math.max(.00001,Math.abs(sc[1])),iz=1/Math.max(.00001,Math.abs(sc[2]));
-   const ax=new Float64Array(d.length/27*11),cc=new Uint32Array(d.length/27);let n=0;
+   const ax=new Float64Array(d.length/27*11),cc=new Uint32Array(d.length/27),meta=new Float64Array(d.length/27*7);let n=0;
    for(let i=0;i<d.length;i+=27){
     let nx=d[i+3]*ix,ny=d[i+4]*iy,nz=d[i+5]*iz;const a=nx*c+nz*q,b=-nx*q+nz*c,k=1/(Math.hypot(a,ny,b)||1);nx=a*k;ny*=k;nz=b*k;
     if(nx*e[0]+ny*e[1]+nz*e[2]<=-.0001)continue;
@@ -51,9 +51,9 @@ class OrbitCpuEngine{
     let A=(x1-x0)*(y2-y0)-(x2-x0)*(y1-y0);if(Math.abs(A)<1e-15)continue;
     if(A<0){[x1,x2]=[x2,x1];[y1,y2]=[y2,y1];[z1,z2]=[z2,z1];A=-A;}
     const j=n*11;ax[j]=x0;ax[j+1]=y0;ax[j+2]=z0;ax[j+3]=x1;ax[j+4]=y1;ax[j+5]=z1;ax[j+6]=x2;ax[j+7]=y2;ax[j+8]=z2;ax[j+9]=A;ax[j+10]=1/A;
-    cc[n]=shade(nx,ny,nz,e,d[i+6],d[i+7],d[i+8],cam.eclipse,mesh.emission?mesh.emission[i/27]:null,cam.localLight||0,cam.lampPulse,cam.lampOverride);n++;
+    const em=mesh.emission?mesh.emission[i/27]:null;cc[n]=shade(nx,ny,nz,e,d[i+6],d[i+7],d[i+8],cam.eclipse,em,cam.localLight||0,cam.lampPulse,cam.lampOverride);const mi=n*7;meta[mi]=nx;meta[mi+1]=ny;meta[mi+2]=nz;meta[mi+3]=d[i+6];meta[mi+4]=d[i+7];meta[mi+5]=d[i+8];meta[mi+6]=em===null?-1:em;n++;
    }
-   out={ax,cc,n};if(mesh.cache.size>=4)mesh.cache.clear();mesh.cache.set(key,out);return out;
+   out={ax,cc,meta,n};if(mesh.cache.size>=4)mesh.cache.clear();mesh.cache.set(key,out);return out;
  }
  _draw(it,cam,pix,depth){
    if(!it||!it.mesh||!it.mesh.count||it.visible===false)return 0;
@@ -74,7 +74,7 @@ class OrbitCpuEngine{
     const dx0=x2-x1,dy0=y2-y1, dx1=x0-x2,dy1=y0-y2, dx2=x1-x0,dy2=y1-y0;
     const fx=xmin+.5,fy=ymin+.5;
     let w0row=dx0*(fy-y1)-dy0*(fx-x1),w1row=dx1*(fy-y2)-dy1*(fx-x2),w2row=dx2*(fy-y0)-dy2*(fx-x0);
-    const iz=a[j+10]/(s*s),color=cc[n],dzx=(-dy0*z0-dy1*z1-dy2*z2)*iz,dzy=(dx0*z0+dx1*z1+dx2*z2)*iz;
+    const iz=a[j+10]/(s*s),color=this._materialPass?this._material(tpl.meta,n,localLight,alarm,pulse):cc[n],dzx=(-dy0*z0-dy1*z1-dy2*z2)*iz,dzy=(dx0*z0+dx1*z1+dx2*z2)*iz;
     let zrow=(w0row*z0+w1row*z1+w2row*z2)*iz;let hit=false;
     for(let y=ymin;y<=ymax;y++){let w0=w0row,w1=w1row,w2=w2row,z=zrow,off=y*W+xmin;
       for(let x=xmin;x<=xmax;x++,off++){if(w0>=-1e-7&&w1>=-1e-7&&w2>=-1e-7&&z>=depth[off]-1e-6){depth[off]=z;pix[off]=color;hit=true;}w0-=dy0;w1-=dy1;w2-=dy2;z+=dzx;}
@@ -83,28 +83,45 @@ class OrbitCpuEngine{
     if(hit){drawn++;if(this._track)this._dirty=union(this._dirty,[xmin,ymin,xmax,ymax]);}
    }return drawn;
  }
+ _material(meta,n,localLight,alarm,pulse){
+  const i=n*7,m=[meta[i],meta[i+1],meta[i+2],meta[i+3],meta[i+4],meta[i+5],meta[i+6],localLight,alarm?pulse:-1],k=m.join('|');let idx=this.materialMap.get(k);
+  if(idx===undefined){idx=this.materials.length+1;this.materials.push(m);this.materialMap.set(k,idx)}
+  return idx;
+ }
+ _recolor(cam){
+  const colors=new Uint32Array(this.materials.length+1);
+  for(let j=0;j<this.materials.length;j++){const m=this.materials[j];colors[j+1]=shade(m[0],m[1],m[2],cam.e,m[3],m[4],m[5],cam.eclipse,m[6]<0?null:m[6],m[7],m[8]<0?cam.lampPulse:m[8],m[8]>=0)}
+  const q=this.baseBounds,W=cam.W;
+  if(q)for(let y=q[1];y<=q[3];y++){let i=y*W+q[0],end=y*W+q[2]+1;for(;i<end;i++)this.baseColor[i]=colors[this.baseMaterial[i]];}
+ }
+ _restoreRect(q,W){if(!q)return;for(let y=q[1];y<=q[3];y++){const a=y*W+q[0],b=y*W+q[2]+1;this.color.set(this.baseColor.subarray(a,b),a);this.depth.set(this.baseDepth.subarray(a,b),a);}}
  _signature(it,night){if(!it||!it.mesh||it.visible===false)return '-';const sc=it.scale===undefined?defaults:typeof it.scale==='number'?[it.scale,it.scale,it.scale]:it.scale;return it.mesh.id+'|'+(it.pos||origin).join(',')+'|'+sc.join(',')+'|'+(it.rotationY||0)+'|'+lightValue(it.localLight)+'|'+(Number.isFinite(it.lampPulse)?Math.round(lightValue(it.lampPulse)*16)/16:'-');}
  render(list,camera){
    this.resize();const W=this.width,H=this.height;if(!this.image||this.baseW!==W||this.baseH!==H)this._alloc(W,H);
    const t=camera.target||origin,e=norm(camera.eye||[.4,.6,1]),r=norm(cross(Math.abs(e[1])>.9999?[0,0,1]:[0,1,0],e)),u=norm(cross(e,r)),scale=H/(2*Math.max(.01,camera.halfHeight||10)),cx=W*(1+(camera.xOffset||0))*.5,cy=H*.5;
    const eclipse=Math.round(lightValue(camera.eclipse)*24)/24,lampPulse=eclipse>0?Math.round(pulseValue(camera.lampPulse)*16)/16:1,templateKey=e.join(',')+'|'+eclipse+'|P'+lampPulse,projKey=templateKey+'|'+scale,cam={W,H,t,e,r,u,scale,cx,cy,projKey,templateKey,eclipse,lampPulse};
-   const cameraKey=projKey+'|'+t.join(',')+'|'+cx+','+cy,cur=list.map(it=>this._signature(it,eclipse>0));
+   const cameraKey=e.join(',')+'|'+scale+'|'+t.join(',')+'|'+cx+','+cy,cur=list.map(it=>this._signature(it,eclipse>0));
    let common=0,explicit=0;while(explicit<list.length&&list[explicit]&&list[explicit].static===true)explicit++;
    if(explicit)common=explicit;else if(this.prevKey===cameraKey)while(common<cur.length&&common<this.prev.length&&cur[common]===this.prev[common])common++;
    let rebuild=this.baseKey!==cameraKey||this.baseCount!==common||!this.baseSig||this.baseSig.length!==common;
    if(!rebuild)for(let i=0;i<common;i++)if(this.baseSig[i]!==cur[i]){rebuild=true;break;}
    this._occludedItems=0;this._occludedTriangles=0;this._outside=0;this._track=false;this._dirty=null;
+   const shadeKey=templateKey,shadeChanged=this.baseShadeKey!==shadeKey;
    if(rebuild){
-     this.baseColor.fill(0);this.baseDepth.fill(-Infinity);let n=0;for(let i=0;i<common;i++)n+=this._draw(list[i],cam,this.baseColor,this.baseDepth);
+     this.baseColor.fill(0);this.baseMaterial.fill(0);this.baseDepth.fill(-Infinity);this.materials=[];this.materialMap.clear();this._materialPass=true;this._track=true;let n=0;
+     try{for(let i=0;i<common;i++)n+=this._draw(list[i],cam,this.baseMaterial,this.baseDepth);}finally{this._materialPass=false;this._track=false;}
+     this.baseBounds=this._dirty;this._dirty=null;this._recolor(cam);this.baseShadeKey=shadeKey;
      this.baseCount=common;this.baseKey=cameraKey;this.baseTriangles=n;this.baseSig=cur.slice(0,common);
      this.color.set(this.baseColor);this.depth.set(this.baseDepth);this.prevDirty=null;
-   }else if(this.prevDirty){
-     const q=this.prevDirty;for(let y=q[1];y<=q[3];y++){let a=y*W+q[0],b=y*W+q[2]+1;this.color.set(this.baseColor.subarray(a,b),a);this.depth.set(this.baseDepth.subarray(a,b),a);}
+   }else{
+     if(shadeChanged){this._recolor(cam);this.baseShadeKey=shadeKey;this._restoreRect(this.baseBounds,W);}
+     this._restoreRect(this.prevDirty,W);
    }
    const old=this.prevDirty;this._track=true;let n=this.baseTriangles||0;for(let i=common;i<list.length;i++)n+=this._draw(list[i],cam,this.color,this.depth);
-   const changed=rebuild?[0,0,W-1,H-1]:union(old,this._dirty);let pixels=0;
+   const changed=rebuild?[0,0,W-1,H-1]:union(union(old,this._dirty),shadeChanged?this.baseBounds:null);let pixels=0;
    if(changed){const w=changed[2]-changed[0]+1,h=changed[3]-changed[1]+1;if(w>0&&h>0){this.ctx.putImageData(this.image,0,0,changed[0],changed[1],w,h);pixels=w*h;}}
-   this.prevDirty=this._dirty;this.triangles=n;this.cachedModules=common;this.prev=cur;this.prevKey=cameraKey;this.stats={cachedModules:common,occludedItems:this._occludedItems,occludedTriangles:this._occludedTriangles,offscreenItems:this._outside,uploadedPixels:pixels,framePixels:W*H,fullRebuild:rebuild};
+   this.prevDirty=this._dirty;this.triangles=n;this.cachedModules=common;this.prev=cur;this.prevKey=cameraKey;this.stats={cachedModules:common,occludedItems:this._occludedItems,occludedTriangles:this._occludedTriangles,offscreenItems:this._outside,uploadedPixels:pixels,framePixels:W*H,fullRebuild:rebuild,lightingOnly:!rebuild&&shadeChanged,materials:this.materials.length};
+
  }
 
 }

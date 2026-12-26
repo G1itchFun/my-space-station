@@ -124,18 +124,18 @@ class OrbitBackground{
     this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false});
     this.sky=document.createElement('canvas');this.sc=this.sky.getContext('2d',{alpha:false});
     this.globe=document.createElement('canvas');this.gc=this.globe.getContext('2d');
-    this.buf=document.createElement('canvas');this.bc=this.buf.getContext('2d',{alpha:false});
+    this.buf=document.createElement('canvas');this.bc=this.buf.getContext('2d',{alpha:false});this.moon=document.createElement('canvas');this.mc=this.moon.getContext('2d');
     this.atlas=buildAtlas();this.W=this.H=0;this.stars=[];this.canvas.style.imageRendering='pixelated';
   }
   resize(){
     const rect=this.canvas.getBoundingClientRect(),W=Math.max(1,Math.round(rect.width||innerWidth)),H=Math.max(1,Math.round(rect.height||innerHeight));
     const dpr=Math.min(2,devicePixelRatio||1),width=Math.round(W*dpr),height=Math.round(H*dpr);
     if(this.W===width&&this.H===height)return false;
-    this.W=width;this.H=height;this.canvas.width=width;this.canvas.height=height;
+    this.W=width;this.H=height;
     this.h=Math.min(720,height);this.w=Math.max(160,Math.round(this.h*W/H));
-    this.sky.width=this.buf.width=this.w;this.sky.height=this.buf.height=this.h;
+    this.canvas.width=this.sky.width=this.buf.width=this.w;this.canvas.height=this.sky.height=this.buf.height=this.h;
     this.ctx.imageSmoothingEnabled=this.bc.imageSmoothingEnabled=false;
-    this.makeSky();this.makeSphere();this.lastComposite=-Infinity;return true;
+    this.makeSky();this.makeSphere();this.makeMoon();this.lastComposite=-Infinity;return true;
   }
   makeSky(){
     const c=this.sc,w=this.w,h=this.h,r=rand(124386),n=Math.floor(w*h/(370*4*(h/960)**2));
@@ -148,24 +148,22 @@ class OrbitBackground{
       if(z>.95&&x>w*.19)this.stars.push({x,y,sz,phase:r()*TAU});
     }
   }
+  makeMoon(){
+    const R=Math.max(5,Math.round(12*this.h/960)),D=2*R+1,n=D*D;this.moon.width=this.moon.height=D;this.moonImage=this.mc.createImageData(D,D);this.moonR=R;
+    this.moonPixels=new Uint32Array(this.moonImage.data.buffer);this.moonNormals=[];
+    for(let y=-R;y<=R;y++)for(let x=-R;x<=R;x++){const xx=x/R,yy=-y/R,z2=1-xx*xx-yy*yy;if(z2<0)continue;const crater=((xx+.33)**2+(yy-.16)**2<.055)||((xx-.25)**2+(yy+.42)**2<.035);this.moonNormals.push([(y+R)*D+x+R,xx,yy,Math.sqrt(z2),crater]);}
+  }
   drawMoon(c,t){
-    const w=this.w,h=this.h,R=Math.max(5,Math.round(12*h/960)),angle=-.84+t*.012;
-    const a=Math.max(w*.40,this.R*1.5),b=this.R*.88,u=a*Math.cos(angle),v=b*Math.sin(angle),tilt=-.16;
-    const cx=Math.round(w*.5+u*Math.cos(tilt)-v*Math.sin(tilt)),cy=Math.round(h*.5+u*Math.sin(tilt)+v*Math.cos(tilt));
-    const [lx,ly,lz]=OrbitBackground.sunAt(t);
-    for(let y=-R;y<=R;y++)for(let x=-R;x<=R;x++){
-      const xx=x/R,yy=-y/R,z2=1-xx*xx-yy*yy;if(z2<0)continue;
-      const light=xx*lx+yy*ly+Math.sqrt(z2)*lz;
-      const crater=((xx+.33)**2+(yy-.16)**2<.055)||((xx-.25)**2+(yy+.42)**2<.035);
-      let tone=light>.65?4:light>.25?3:light>0?2:1;if(crater&&tone>1)tone--;
-      c.fillStyle=shade(tone);c.fillRect(cx+x,cy+y,1,1);
-    }
+    const w=this.w,h=this.h,R=this.moonR,angle=-.84+t*.012,a=Math.max(w*.40,this.R*1.5),b=this.R*.88,u=a*Math.cos(angle),v=b*Math.sin(angle),tilt=-.16;
+    const cx=Math.round(w*.5+u*Math.cos(tilt)-v*Math.sin(tilt)),cy=Math.round(h*.5+u*Math.sin(tilt)+v*Math.cos(tilt)),[lx,ly,lz]=OrbitBackground.sunAt(t);
+    for(const [i,x,y,z,crater] of this.moonNormals){const light=x*lx+y*ly+z*lz;let tone=light>.65?4:light>.25?3:light>0?2:1;if(crater&&tone>1)tone--;const k=PAL[tone];this.moonPixels[i]=(255<<24)|(k<<16)|(k<<8)|k;}
+    this.mc.putImageData(this.moonImage,0,0);c.drawImage(this.moon,cx-R,cy-R);
   }
   makeSphere(){
     const R=Math.floor(this.h*.44),D=R*2+3,cap=D*D;
     this.R=R;this.D=D;this.lastShift=NaN;this.lastCloudShift=NaN;this.lastLightTick=NaN;this.globe.width=this.globe.height=D;
     this.img=this.gc.createImageData(D,D);this.rgba=new Uint32Array(this.img.data.buffer);
-    this.indices=new Uint32Array(cap);this.mapIndices=new Uint32Array(cap);this.normals=new Uint32Array(cap);this.count=0;this.lighting=new Uint8Array(131072);
+    this.indices=new Uint32Array(cap);this.mapIndices=new Uint32Array(cap);this.normals=new Uint32Array(cap);this.count=0;this.lighting=new Uint8Array(131072);this.lightNormals=new Float64Array(65536*4);for(let n=0;n<65536;n++){const x=(n>>8)/127.5-1,y=(n&255)/127.5-1,z=Math.sqrt(Math.max(0,1-x*x-y*y)),i=n*4;this.lightNormals[i]=x;this.lightNormals[i+1]=y;this.lightNormals[i+2]=z;this.lightNormals[i+3]=.82+.18*Math.min(1,z*4);}
     this.lut=new Uint32Array(16*4*16);
     const colors=[[39,51,64],[48,62,76],[55,70,83],[66,83,92],[75,94,84],[84,101,91],[95,108,94],[105,113,98],[111,112,91],[125,120,102],[108,111,106],[158,166,168],[108,118,112]];
     for(let l=0;l<16;l++)for(let k=0;k<16;k++)for(let cv=0;cv<4;cv++){
@@ -195,10 +193,10 @@ class OrbitBackground{
       const {count,indices,mapIndices,normals,lighting,lut,rgba,atlas}=this,{world,cloud}=atlas;
       const sun=OrbitBackground.sunAt(qt);
       for(let n=0;n<65536;n++){
-        const x=(n>>8)/127.5-1,y=(n&255)/127.5-1,z=Math.sqrt(Math.max(0,1-x*x-y*y));
-        const diffuse=x*sun[0]+y*sun[1]+z*sun[2];
+        const i=n*4,nrm=this.lightNormals;
+        const diffuse=nrm[i]*sun[0]+nrm[i+1]*sun[1]+nrm[i+2]*sun[2];
         const a=Math.max(0,Math.min(1,(diffuse+.13)/.26)),twilight=a*a*(3-2*a);
-        const light=(.35+.65*Math.max(0,diffuse))*twilight*(.82+.18*Math.min(1,z*4))*15;
+        const light=(.35+.65*Math.max(0,diffuse))*twilight*nrm[i+3]*15;
         lighting[n]=Math.max(0,Math.min(15,Math.round(light-.24)));
         lighting[n|65536]=Math.max(0,Math.min(15,Math.round(light+.24)));
       }
@@ -212,7 +210,7 @@ class OrbitBackground{
     this.drawMoon(c,t);
     const px=Math.round(w*.5),py=Math.round(h*.5);c.drawImage(this.globe,px-Math.floor(this.D/2),py-Math.floor(this.D/2));
     this.ctx.setTransform(1,0,0,1,0,0);this.ctx.imageSmoothingEnabled=false;
-    this.ctx.drawImage(this.buf,0,0,this.W,this.H);
+    this.ctx.drawImage(this.buf,0,0,this.canvas.width,this.canvas.height);
   }
 }
 window.OrbitBackground=OrbitBackground;
