@@ -23,12 +23,21 @@ function cellsFor(occ,active,f){
  const p=key.split(',').map(Number);
  if(Math.max(...p.map(Math.abs))>1||p[f.a]!==f.s)continue;
  const u=p[f.u],v=p[f.v],q=p.slice();q[f.a]+=f.s;
- if(occ.has(addr(...q))||active.has(addr(...q)))holes.push([u*S-J,u*S+J,v*S-J,v*S+J]);
- else cells.set(addr(u,v),{u,v});
+ const neighbor=occ.get(addr(...q))||active.get(addr(...q)),b=neighbor?.worldBounds;
+ if(neighbor){
+ if(b?.lo&&b?.hi)holes.push([b.lo[f.u]-.022,b.hi[f.u]+.022,b.lo[f.v]-.022,b.hi[f.v]+.022]);
+ else holes.push([u*S-.60,u*S+.60,v*S-.60,v*S+.60]);
+ }
+ cells.set(addr(u,v),{u,v});
  }
  return {f,cells,holes};
 }
-function value(u,v){return .065+.022*Math.sin(u*1.22+v*.42)+.018*Math.cos(v*1.55-u*.21)+.011*Math.sin(u*2.6-v*.7);}
+function value(u,v){return .055+.018*Math.sin(u*1.22+v*.42)+.014*Math.cos(v*1.55-u*.21)+.009*Math.sin(u*2.6-v*.7);}
+function envelope(V,u,v){
+ const q=Math.max(0,1-(u/E)**2)*Math.max(0,1-(v/E)**2),d=Math.min(1,...V.holes.map(r=>Math.min(1,dist2(u,v,r)/.72)));
+ const fade=d*d*(3-2*d);
+ return value(u,v)+.185*q**.8*fade;
+}
 function rounded(u,v){
  const ax=Math.abs(u),ay=Math.abs(v),q=E-R;
  if(ax<=q||ay<=q)return [u,v];
@@ -37,11 +46,11 @@ function rounded(u,v){
 }
 function shade(u,v,hem,plane){
  const k=.021*Math.sin(u*.83+v*.54)+.016*Math.cos(v*1.25-u*.32)+.006*Math.sin(u*2.6-v*.7)-(hem?.035:0);
- let c=[.83,.84,.855];
+ let c=[.47,.63,.82];
  if(u<-3.52&&v>-3.52&&v<3.52)c=[.16,.43,.83];
- if(u>2.56&&u<3.9&&v<-3.52)c=[.95,.72,.13];
- if((plane==='front'||plane==='right'||plane==='rear')&&u>.3&&u<1.7&&v>3.52)c=[.9,.22,.16];
- if((plane==='top'||plane==='bottom'||plane==='left')&&u>.3&&u<1.7&&v<-3.52)c=[.9,.22,.16];
+ if(u>2.56&&u<3.9&&v<-3.52)c=[.39,.64,.91];
+ if((plane==='front'||plane==='right'||plane==='rear')&&u>.3&&u<1.7&&v>3.52)c=[.24,.50,.84];
+ if((plane==='top'||plane==='bottom'||plane==='left')&&u>.3&&u<1.7&&v<-3.52)c=[.24,.50,.84];
  return c.map(x=>x+k);
 }
 function boundsRecords(src,removedId){
@@ -56,7 +65,7 @@ function boundsRecords(src,removedId){
  push(src);return list;
 }
 function rectsFor(all,f,moving){
- const lo=BASE+.005,hi=BASE+.25,rects=[];
+ const lo=BASE+.002,hi=BASE+.48,rects=[];
  for(const b of all){
  const a=f.s>0?b.lo[f.a]:-b.hi[f.a],z=f.s>0?b.hi[f.a]:-b.lo[f.a],d=moving?(b.dir?.[f.a]||0)*f.s:0;
  if(!(d>0?a<hi:d<0?z>lo:a<hi&&z>lo))continue;
@@ -75,10 +84,10 @@ function tri(data,p,q,r,col,axis,sign){
  if(l<1e-10||n[axis]*sign<=0)return;
  for(const v of [p,q,r])data.push(...v,...n.map(x=>x/l),...col);
 }
-function build(v){
- const {f,cells,holes,rects,key}=v,data=[],p0=[0,0,0],has=(u,v)=>cells.has(addr(u,v));
+function build(V){
+ const {f,cells,holes,rects,key}=V,data=[],p0=[0,0,0],has=(u,v)=>cells.has(addr(u,v));
  p0[f.a]=f.s*BASE;
- const point=(u,v)=>{const [a,b]=rounded(u,v),p=[0,0,0];p[f.a]=f.s*value(a,b);p[f.u]=a;p[f.v]=b;return p;};
+ const point=(u,v)=>{const [a,b]=rounded(u,v),p=[0,0,0];p[f.a]=f.s*envelope(V,a,b);p[f.u]=a;p[f.v]=b;return p;};
  const flip=normal(point(0,0),point(0,1),point(1,1))[f.a]*f.s<0;
  function cuts(lo,hi,extras){return unique([...Array.from({length:STEPS+1},(_,i)=>lo+(hi-lo)*i/STEPS),lo+HEM,hi-HEM,...extras.filter(x=>x>lo&&x<hi)]);}
  for(const {u,v} of cells.values()){
@@ -117,7 +126,7 @@ function handles(V){
  if(!cells.has(addr(grid(u),grid(v)))||locations.some(p=>Math.hypot(p[0]-u,p[1]-v)<3))continue;
  const r=[u-.43,u+.43,v-.24,v+.24];
  if([...rects,...holes.map(r=>[r[0]-HR,r[1]+HR,r[2]-HR,r[3]+HR])].some(q=>q[0]<r[1]&&q[1]>r[0]&&q[2]<r[3]&&q[3]>r[2]))continue;
- const h=value(u,v),c=locations.length?[.18,.22,.28]:[.94,.71,.15],base=[.33,.35,.39];
+ const h=envelope(V,u,v),c=locations.length?[.18,.22,.28]:[.39,.64,.91],base=[.33,.35,.39];
  box(u-.38,u-.21,v-.105,v+.105,h-.026,h+.016,base);box(u+.21,u+.38,v-.105,v+.105,h-.026,h+.016,base);
  box(u-.31,u-.23,v-.07,v+.07,h,h+.12,c);box(u+.23,u+.31,v-.07,v+.07,h,h+.12,c);box(u-.31,u+.31,v-.07,v+.07,h+.105,h+.16,c);
  locations.push([u,v]);
@@ -144,7 +153,7 @@ function lamps(V,grip){
  if(!cells.has(addr(gu,gv))||Math.abs(u-gu*S)+.87>J||Math.abs(v-gv*S)+.29>J||Math.abs(u)+.87>E-R||Math.abs(v)+.29>E-R||locations.some(p=>Math.hypot(p[0]-u,p[1]-v)<2.7))continue;
  const r=[u-.87,u+.87,v-.29,v+.29],occupied=[...rects,...holes.map(r=>[r[0]-HR,r[1]+HR,r[2]-HR,r[3]+HR]),...grip.locations.map(q=>[q[0]-.5,q[0]+.5,q[1]-.3,q[1]+.3])];
  if(occupied.some(q=>q[0]<r[1]&&q[1]>r[0]&&q[2]<r[3]&&q[3]>r[2]))continue;
- const h=value(u,v),housing=[.23,.27,.31],lens=locations.length&&f.n==='front'?[1,.84,.38]:[.57,.85,.99];
+ const h=envelope(V,u,v),housing=[.23,.27,.31],lens=locations.length&&f.n==='front'?[.7,.89,.99]:[.57,.85,.99];
  box(u-.78,u+.78,v-.15,v+.15,h-.023,h+.035,housing);
  box(u-.71,u+.71,v-.105,v+.105,h+.035,h+.095,lens);
  locations.push([u,v]);
@@ -160,7 +169,7 @@ function wrap(A,B){
  };
  const columns=[-1,0,1].filter(t=>{const q=coords(t);return A.cells.has(addr(q[a.u],q[a.v]))&&B.cells.has(addr(q[b.u],q[b.v]))&&!blocked(A,q)&&!blocked(B,q);});
  if(!columns.length)return null;
- const key='core-cover-v71:wrap:'+a.n+':'+b.n+':'+columns.join(',');
+ const key='core-cover-v111:wrap:'+a.n+':'+b.n+':'+columns.join(',');
  if(memo.has(key))return memo.get(key);
  const data=[];
  function point(x,t){
@@ -188,7 +197,7 @@ function make(installed,removedId=null,incoming=[]){
  const occ=occupancy(installed,removedId),act=occupancy(incoming,removedId),out=[],b=boundsRecords(installed,removedId),a=boundsRecords(incoming,removedId);
  const all=faces.map(f=>{
  const V=cellsFor(occ,act,f);V.rects=[...rectsFor(b,f,false),...rectsFor(a,f,true)];
- V.key='core-cover-v71:'+f.n+':'+[...V.cells.keys()].sort().join(';')+':'+stamp(V.rects)+':'+stamp(V.holes);return V;
+ V.key='core-cover-v111:'+f.n+':'+[...V.cells.keys()].sort().join(';')+':'+stamp(V.rects)+':'+stamp(V.holes);return V;
  });
  for(const V of all){
  if(!V.cells.size)continue;
