@@ -1,30 +1,15 @@
-# Build and verification
+# Orbital Workshop 1.2.0 verification
 
-The build manifest in `build/manifest.json` fixes the dependency order. Python 3 rebuilds the self-contained HTML files.
+Build offline HTML with Python 3: `python build/build.py`. Run Node.js regressions with `node tests/run.cjs`. The raster and integrated-runtime tests require `@napi-rs/canvas` (install the testing dependency separately where unavailable). The wallpaper itself does not depend on Node, Python, Canvas packages or a network service. `tests/manifest.json` records the chosen test processes and historical fixtures; the runner temporarily maps original source names into an isolated test directory and removes it afterwards.
 
-```sh
-python build/build.py
-node tests/run.cjs
-```
+Verified in a Linux-hosted Node.js simulation and actual software raster output. The final corrected main runtime generated 3840×2160 daylight (cycle 81.1, 129 installed) and near-total eclipse (cycle 85.5, 130 installed) images; the 1920×1080 preview is a downsample of the actual daylight render. These are not Windows wallpaper player captures or end-user GPU timing benchmarks.
 
-The dependency-free Node suite tests module/batch scheduling, geometry, approach/cover clearance, deterministic incidents, save migration, optional loopback bridge, pixel-host sizing and renderer regressions, including local night lights, breathing and emergency lamp overrides. Versioned 1.0.0 and 1.1.0 regression fixtures under `tests/fixtures/` are regression inputs only and are never bundled into the production runtime.
+Release integration evidence:
+- Eight active maintenance bays and eight packed robot arrivals, three concurrent jobs, actual maintenance/part delivery and upgrade state; zero network calls in the integrated default-off harness.
+- Manual cover crossing grows installed modules from 124 to 125; all 14 measured moving frames satisfy actual fabric separation; motion begins only after the gate clears.
+- Deterministic sparse event history validated against legacy behavior, two years simulated (3,155,760 cycles), checkpoint restoration, old mode-history/rate preservation and stale checkpoint rejection. Checkpoint sizes/performance are workload-dependent.
+- Module lights: 96 patterns, 380 surface patches, 9,500 supported surface samples and 576 orientation cases; covered surfaces suppressed. District lighting: 60 sampled frames over five district fixtures, installed-only distinct lamps, bounded caches.
+- Isolated fleet regression checks include 750,000 collision checks, 400 upgrade frames and cargo/upgrade provenance checks.
+- District stream replays deterministically with bounded cache; integrated district save checks prevent backwards progress, and tested layer samples did not overlap the primary station. The integrated host simulation stopped painting while hidden/paused and resumed without network calls.
 
-Optional actual raster utilities require `@napi-rs/canvas` to be installed locally:
-
-```sh
-node tests/render-preview.cjs 1920 1080
-node tests/render-cover.cjs
-node tests/test-web-pet.cjs
-node tests/render-release-preview.cjs 1920 1080
-node tests/test-compat.cjs
-node tests/test-host-runtime.cjs
-node tests/test-background-resume.cjs
-```
-
-Generated screenshots go under `tests/artifacts/`. The wallpaper itself does not need this dependency, a build server, or a network connection.
-
-Native companion build instructions and portable C++ tests are in [companion](../companion/README.md). No native Windows runtime or frame-rate claims are made by these software checks.
-
-New tests cover fixed nozzle geometry, approach turns, cover installation, and courier light occlusion. The optional web-pet test uses real Canvas pixel sprites and a DOM harness; it is not a native browser or Windows compatibility test.
-
-The save-mirror tests exercise storage failure, recovery, monotonic progress, migration and offline elapsed time. The background-resume harness exercises host pause/resume without asserting native Windows host execution.
+The tests are conceptual simulation checks, not engineering certification. Windows Wallpaper Engine and Lively native execution and device-specific GPU performance have not been independently verified. The previous native desktop companion source is included separately; the revised native panel is deferred. The reported intermittent blue needle artifact was not reproduced and is not represented as fixed. The new attitude-nozzle effects are deferred.
