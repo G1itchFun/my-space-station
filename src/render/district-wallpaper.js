@@ -49,10 +49,10 @@ function init(opts={}){
  }
  function frameAdapter(renderer){
   const meshes=new Map();
-  return {render(state,phase,cam){
-   const f=resource.renderFrame?resource.renderFrame(state,phase,{aspect:cam.aspect,elapsed:cam.visualTime}):resource.frame(state,phase,{aspect:cam.aspect}),key=[state.activeZone,state.slot,arrivalView.side,arrivalView.rect.join(','),arrivalView.area.join(','),cam.eye.join(','),cam.halfHeight].join('|');
+  return {render(state,phase,cam,physical=null){
+   const f=physical?{items:physical,arrivalValid:true}:resource.renderFrame?resource.renderFrame(state,phase,{aspect:cam.aspect,elapsed:cam.visualTime}):resource.frame(state,phase,{aspect:cam.aspect}),key=[state.activeZone,state.slot,arrivalView.side,arrivalView.rect.join(','),arrivalView.area.join(','),cam.eye.join(','),cam.halfHeight].join('|');
    let route;if(routes.has(key))route=routes.get(key);else{route=g.OrbitDistrictArrival.plan(state,resource.schedule(state.activeZone).zone,arrivalView,cam);if(routes.size>=24)routes.delete(routes.keys().next().value);routes.set(key,route)}
-   const items=f.items.map(it=>{let mesh=meshes.get(it.key);if(mesh)meshes.delete(it.key);else mesh=renderer.mesh(it.data);meshes.set(it.key,mesh);while(meshes.size>256){const k=meshes.keys().next().value,m=meshes.get(k);meshes.delete(k);renderer.disposeMesh?.(m)}const moving=it.kind==='construction'||it.kind==='supply';return {mesh,pos:moving&&route?g.OrbitDistrictArrival.motion(route,state):it.pos,rotationY:it.rotationY,scale:it.scale,localLight:it.localLight,importantLamp:it.importantLamp,static:it.kind==='installed'||it.static===true}});
+   const items=f.items.map(it=>{let mesh=meshes.get(it.key);if(mesh)meshes.delete(it.key);else mesh=renderer.mesh(it.data);meshes.set(it.key,mesh);while(meshes.size>256){const k=meshes.keys().next().value,m=meshes.get(k);meshes.delete(k);renderer.disposeMesh?.(m)}const moving=it.kind==='construction'||it.kind==='supply';return {mesh,pos:!physical&&moving&&route?g.OrbitDistrictArrival.motion(route,state):it.pos,rotationY:it.rotationY,scale:it.scale,localLight:it.localLight,importantLamp:it.importantLamp,static:it.kind==='installed'||it.static===true}});
    renderer.render(items,cam);return {...f,arrivalPlan:route,arrivalValid:!f.items.some(i=>i.kind==='construction'||i.kind==='supply')||!!route,arrivalCamera:cam,arrivalView};
   },dispose(){for(const m of meshes.values())renderer.disposeMesh?.(m);meshes.clear()},get meshCount(){return meshes.size}};
  }
@@ -74,13 +74,13 @@ function init(opts={}){
   if(!input.camera||input.tick===undefined)return null;
   const view=resize(input.camera,input.primaryBounds);if(!view)return null;
   if(!engine&&!install(opts.forceCPU===true))return null;
-  const now=Number(input.now??g.performance?.now?.()??Date.now()),limit=mode==='CPU'?Math.min(20,opts.maxFps||20):Math.min(30,opts.maxFps||30),state=typeof input.tick==='object'?input.tick:resource.state(input.tick,input.phase||0),key=[state.resourceTick,state.phase,input.camera.eclipse||0,rect.join(',')].join(':');
+  const now=Number(input.now??g.performance?.now?.()??Date.now()),limit=mode==='CPU'?Math.min(20,opts.maxFps||20):Math.min(30,opts.maxFps||30),state=typeof input.tick==='object'?input.tick:resource.state(input.tick,input.phase||0),key=[state.resourceTick,state.phase,input.camera.eclipse||0,rect.join(','),input.physicalItems?input.physicalItems.map(x=>x.pos.join(',')).join('|'):''].join(':');
   if(!input.force&&shown&&now-lastTime<1000/limit)return lastState;
   if(!input.force&&shown&&key===lastKey)return lastState;
   const c=resource.stream.views(state.streamState,{aspect:view.width/view.height,inset:view.fraction}).construction;
   canvas.style.display='block';shown=true;
   const cam=g.OrbitDistrictArrival.camera(arrivalView,{target:c.target,eye:input.camera.eye||[.14,.79,1],halfHeight:c.halfHeight,xOffset:0,eclipse:input.camera.eclipse||0,lampPulse:input.camera.lampPulse||1,visualTime:input.visualTime??input.camera.visualTime??now/1000,aspect:rect[2]/rect[3]});
-  lastState=adapter.render(state,state.phase,cam);lastTime=now;lastKey=key;draws++;return lastState;
+  lastState=adapter.render(state,state.phase,cam,input.physicalItems||null);lastTime=now;lastKey=key;draws++;return lastState;
  }
  function destroy(){if(disposed)return;disposed=true;shown=false;disposeEngine();detach();rect=null;lastState=null;}
  return {update,resize,hide,destroy,get canvas(){return canvas},get stats(){return{mode,draws,shown,rect:rect?.slice()||null,meshCount:adapter?.meshCount||0,arrivalSide:arrivalView?.side||null,arrivalValid:lastState?.arrivalValid??null,disposed,background:false,primaryCameraUnchanged:true}}};

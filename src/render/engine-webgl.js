@@ -11,6 +11,8 @@
     uniform vec3 uPosition;
     uniform vec3 uScale;
     uniform vec2 uRotation;
+    uniform vec3 uHingeAxis;
+    uniform vec2 uHingeRotation;
     uniform vec3 uTarget;
     uniform vec3 uRight;
     uniform vec3 uUp;
@@ -30,11 +32,14 @@
       return vec3(uRotation.x*p.x + uRotation.y*p.z, p.y,
                  -uRotation.y*p.x + uRotation.x*p.z);
     }
+    vec3 hingeRotate(vec3 p) {
+      return p*uHingeRotation.x+cross(uHingeAxis,p)*uHingeRotation.y+uHingeAxis*dot(uHingeAxis,p)*(1.0-uHingeRotation.x);
+    }
     void main() {
-      vec3 p = rotateY(aPosition * uScale) + (uBatch > .5 ? aOffset : uPosition) - uTarget;
+      vec3 p = rotateY(hingeRotate(aPosition) * uScale) + (uBatch > .5 ? aOffset : uPosition) - uTarget;
       gl_Position = vec4(dot(p,uRight)/uSize.x + uXOffset,
                          dot(p,uUp)/uSize.y, -dot(p,uEye)/uDepth, 1.0);
-      vNormal = normalize(rotateY(aNormal / max(abs(uScale), vec3(.00001))));
+      vNormal = normalize(rotateY(hingeRotate(aNormal) / max(abs(uScale), vec3(.00001))));
       vColor = aColor;
       vEmissive = aEmissive;
     }`;
@@ -104,6 +109,9 @@
     const x=project(right),y=project(up),z=project(eye),nx=x[0]+offset*hw;
     return nx+x[1]>=-hw-2*hw/W&&nx-x[1]<=hw+2*hw/W&&y[0]+y[1]>=-hh-2*hh/H&&y[0]-y[1]<=hh+2*hh/H&&z[0]+z[1]>=-depth&&z[0]-z[1]<=depth;
   }
+  const noHinge={axis:[0,0,1],angle:0};
+  function hingeOf(item){const h=item.hinge;return h&&h.axis&&Math.abs(h.angle)>1e-12?{axis:norm(h.axis),angle:h.angle}:noHinge;}
+  function hingeBounds(mesh,h){if(h===noHinge)return mesh;const c=Math.cos(h.angle),s=Math.sin(h.angle),a=h.axis,b=mesh.bounds,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];for(const x of [b[0][0],b[1][0]])for(const y of [b[0][1],b[1][1]])for(const z of [b[0][2],b[1][2]]){const v=[x,y,z],q=cross(a,v),d=a.reduce((n,k,i)=>n+k*v[i],0);for(let i=0;i<3;i++){const p=c*v[i]+s*q[i]+(1-c)*a[i]*d;lo[i]=Math.min(lo[i],p);hi[i]=Math.max(hi[i],p);}}return {bounds:[lo,hi]};}
   class OrbitEngine {
     constructor(canvas) {
       if (!canvas || !canvas.getContext) throw Error('OrbitEngine requires a canvas');
@@ -118,7 +126,7 @@
       this.program=p; gl.useProgram(p);
       this.a={}; this.u={};
       ['aPosition','aNormal','aColor','aEmissive','aOffset'].forEach(n=>this.a[n]=gl.getAttribLocation(p,n));
-      ['uPosition','uScale','uRotation','uTarget','uRight','uUp','uEye','uSize','uDepth','uXOffset','uEclipse','uStrictLighting','uLocalLight','uLampPulse','uLampOverride','uBatch'].forEach(n=>this.u[n]=gl.getUniformLocation(p,n));
+      ['uPosition','uScale','uRotation','uTarget','uRight','uUp','uEye','uSize','uDepth','uXOffset','uEclipse','uStrictLighting','uLocalLight','uLampPulse','uLampOverride','uBatch','uHingeAxis','uHingeRotation'].forEach(n=>this.u[n]=gl.getUniformLocation(p,n));
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE);
       gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);this.uintIndices=!!gl.getExtension('OES_element_index_uint');this.strictLighting=!!global.OrbitLighting;
       gl.disable(gl.BLEND); gl.clearColor(0,0,0,0);
@@ -195,16 +203,16 @@
       for(const item of list){
         if(!item||!item.mesh||!item.mesh.count||item.visible===false)continue;
         const mesh=item.mesh,sc=item.scale===undefined?one:typeof item.scale==='number'?[item.scale,item.scale,item.scale]:item.scale,pos=item.pos||origin;
-        const angle=item.rotationY||0,co=Math.cos(angle),si=Math.sin(angle);total+=mesh.count/3;
-        if(!boxVisible(mesh,pos,sc,co,si,target,right,up,dir,hw,hh,offset,depth,this.width,this.height)){offscreen++;continue;}
-        if(item.static===true&&mesh.closed===undefined)solid(mesh);
-        const canCull=mesh.closed===true&&sc.every(v=>v>0),ind=item.static===true&&canCull?this.frontIndex(mesh,sc,co,si,dir):null;
+        const angle=item.rotationY||0,co=Math.cos(angle),si=Math.sin(angle),hinge=hingeOf(item);total+=mesh.count/3;
+        if(!boxVisible(hingeBounds(mesh,hinge),pos,sc,co,si,target,right,up,dir,hw,hh,offset,depth,this.width,this.height)){offscreen++;continue;}
+        if(item.static===true&&hinge===noHinge&&mesh.closed===undefined)solid(mesh);
+        const canCull=mesh.closed===true&&sc.every(v=>v>0),ind=item.static===true&&hinge===noHinge&&canCull?this.frontIndex(mesh,sc,co,si,dir):null;
         if(ind&&ind.count===0){culled+=mesh.count/3;continue;}
-        const alarm=Number.isFinite(item.lampPulse),local=lightValue(item.localLight),pulse=alarm?lightValue(item.lampPulse):lampPulse,eligible=this.batchReady&&item.static===true&&angle===0&&sc.every(v=>v===1);
-        visible.push({mesh,sc,pos,co,si,canCull,ind,alarm,local,pulse,eligible,key:canCull+'|'+local+'|'+alarm+'|'+(alarm?pulse:0)});
+        const alarm=Number.isFinite(item.lampPulse),local=lightValue(item.localLight),pulse=alarm?lightValue(item.lampPulse):lampPulse,eligible=this.batchReady&&item.static===true&&hinge===noHinge&&angle===0&&sc.every(v=>v===1);
+        visible.push({mesh,sc,pos,co,si,hinge,canCull,ind,alarm,local,pulse,eligible,key:canCull+'|'+local+'|'+alarm+'|'+(alarm?pulse:0)});
       }
       const useCull=e=>{if(e.canCull!==cull){if(e.canCull)gl.enable(gl.CULL_FACE);else gl.disable(gl.CULL_FACE);cull=e.canCull;}};
-      const uniforms=e=>{gl.uniform1f(u.uLocalLight,e.local);gl.uniform1f(u.uLampOverride,e.alarm?1:0);gl.uniform1f(u.uLampPulse,e.pulse)};
+      const uniforms=e=>{gl.uniform3fv(u.uHingeAxis,e.hinge.axis);gl.uniform2f(u.uHingeRotation,Math.cos(e.hinge.angle),Math.sin(e.hinge.angle));gl.uniform1f(u.uLocalLight,e.local);gl.uniform1f(u.uLampOverride,e.alarm?1:0);gl.uniform1f(u.uLampPulse,e.pulse)};
       const count=e=>{submitted+=(e.ind?e.ind.count:e.mesh.count)/3;culled+=e.ind?(e.mesh.count-e.ind.count)/3:0;if(e.ind)cached++};
       let runIndex=0;const ray=dir.join(',');
       if(this.batchReady)gl.disableVertexAttribArray(a.aOffset);gl.uniform1f(u.uBatch,0);

@@ -28,22 +28,27 @@ function screenBox(mesh,sc,rot,cam,ox,oy,oz){
  const x=proj(r),y=proj(u),z=proj(e),cx=ox+x[0]*sz,cy=oy-y[0]*sz,rx=x[1]*sz,ry=y[1]*sz;
  return {box:[Math.max(0,Math.floor(cx-rx-.5)),Math.max(0,Math.floor(cy-ry-.5)),Math.min(cam.W-1,Math.ceil(cx+rx+.5)),Math.min(cam.H-1,Math.ceil(cy+ry+.5))],zmax:oz+z[0]+z[1]};
 }
+const noHinge={axis:[0,0,1],angle:0};
+function hingeOf(it){const h=it.hinge;return h&&h.axis&&Math.abs(h.angle)>1e-12?{axis:norm(h.axis),angle:h.angle}:noHinge;}
+function hingeRotate(v,h,reverse=false){if(h===noHinge)return v;const a=h.axis,c=Math.cos(h.angle),s=Math.sin(h.angle)*(reverse?-1:1),q=cross(a,v),d=a.reduce((n,k,i)=>n+k*v[i],0);return v.map((x,i)=>c*x+s*q[i]+(1-c)*a[i]*d);}
+function hingeBounds(mesh,h){if(h===noHinge)return mesh;const b=mesh.localBounds,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];for(const x of [b[0][0],b[1][0]])for(const y of [b[0][1],b[1][1]])for(const z of [b[0][2],b[1][2]]){const p=hingeRotate([x,y,z],h);for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],p[i]);hi[i]=Math.max(hi[i],p[i]);}}return {localBounds:[lo,hi]};}
 class OrbitCpuEngine{
  constructor(canvas){this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:true});if(!this.ctx)throw Error('Canvas 2D fallback unavailable');this.cpu=true;this.fast=true;this.prev=[];this.baseCount=0;this.baseKey='';this.triangles=0;this.resize();}
  resize(){const c=this.canvas,r=c.getBoundingClientRect(),p=Math.min(1.25,global.devicePixelRatio||1),w=Math.max(1,Math.round((r.width||c.clientWidth||c.width)*p)),h=Math.max(1,Math.round((r.height||c.clientHeight||c.height)*p));if(c.width!==w||c.height!==h){c.width=w;c.height=h;}this.width=w;this.height=h;return this;}
  mesh(data){if(!(data instanceof Float32Array))data=new Float32Array(data);if(data.length%27)throw Error('Orbit CPU: expected triangle stride 9');let rr=0,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];for(let i=0;i<data.length;i+=9){rr=Math.max(rr,data[i]*data[i]+data[i+1]*data[i+1]+data[i+2]*data[i+2]);for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],data[i+k]);hi[k]=Math.max(hi[k],data[i+k]);}}return {data,count:data.length/9,radius:Math.sqrt(rr),localBounds:[lo,hi],id:nextMeshId++,cache:new Map(),emission:global.OrbitLighting?global.OrbitLighting.mask(data):null};}
  disposeMesh(m){if(m&&m.cache)m.cache.clear();}
  _alloc(w,h){const n=w*h;this.image=this.ctx.createImageData(w,h);this.color=new Uint32Array(this.image.data.buffer);this.depth=new Float32Array(n);this.baseColor=new Uint32Array(n);this.baseDepth=new Float32Array(n);this.baseMaterial=new Uint32Array(n);this.materials=[];this.materialMap=new Map();this.baseBounds=null;this.baseShadeKey="";this.baseW=w;this.baseH=h;this.prev=[];this.baseCount=0;this.baseKey='';this.baseSig=[];this.prevDirty=null;}
- _template(mesh,sc,rot,cam){
-   const key=cam.templateKey+'|'+sc.join(',')+'|'+rot;let out=mesh.cache.get(key);if(out)return out;
+ _template(mesh,sc,rot,cam,hinge=noHinge){
+   const key=cam.templateKey+'|'+sc.join(',')+'|'+rot;let out=hinge===noHinge?mesh.cache.get(key):null;if(out)return out;
    const d=mesh.data,e=cam.e,r=cam.r,u=cam.u,s=1,c=Math.cos(rot),q=Math.sin(rot);
-   const X0=(r[0]*c-r[2]*q)*sc[0]*s,X1=r[1]*sc[1]*s,X2=(r[0]*q+r[2]*c)*sc[2]*s;
-   const Y0=-(u[0]*c-u[2]*q)*sc[0]*s,Y1=-u[1]*sc[1]*s,Y2=-(u[0]*q+u[2]*c)*sc[2]*s;
-   const Z0=(e[0]*c-e[2]*q)*sc[0],Z1=e[1]*sc[1],Z2=(e[0]*q+e[2]*c)*sc[2];
+   const X=hingeRotate([(r[0]*c-r[2]*q)*sc[0]*s,r[1]*sc[1]*s,(r[0]*q+r[2]*c)*sc[2]*s],hinge,true);
+   const Y=hingeRotate([-(u[0]*c-u[2]*q)*sc[0]*s,-u[1]*sc[1]*s,-(u[0]*q+u[2]*c)*sc[2]*s],hinge,true);
+   const Z=hingeRotate([(e[0]*c-e[2]*q)*sc[0],e[1]*sc[1],(e[0]*q+e[2]*c)*sc[2]],hinge,true);
+   const [X0,X1,X2]=X,[Y0,Y1,Y2]=Y,[Z0,Z1,Z2]=Z,hnx=hingeRotate([1,0,0],hinge,true),hny=hingeRotate([0,1,0],hinge,true),hnz=hingeRotate([0,0,1],hinge,true);
    const ix=1/Math.max(.00001,Math.abs(sc[0])),iy=1/Math.max(.00001,Math.abs(sc[1])),iz=1/Math.max(.00001,Math.abs(sc[2]));
    const ax=new Float64Array(d.length/27*11),cc=new Uint32Array(d.length/27),meta=new Float64Array(d.length/27*7);let n=0;
    for(let i=0;i<d.length;i+=27){
-    let nx=d[i+3]*ix,ny=d[i+4]*iy,nz=d[i+5]*iz;const a=nx*c+nz*q,b=-nx*q+nz*c,k=1/(Math.hypot(a,ny,b)||1);nx=a*k;ny*=k;nz=b*k;
+    const x=d[i+3],y=d[i+4],z=d[i+5];let nx=(hnx[0]*x+hnx[1]*y+hnx[2]*z)*ix,ny=(hny[0]*x+hny[1]*y+hny[2]*z)*iy,nz=(hnz[0]*x+hnz[1]*y+hnz[2]*z)*iz;const a=nx*c+nz*q,b=-nx*q+nz*c,k=1/(Math.hypot(a,ny,b)||1);nx=a*k;ny*=k;nz=b*k;
     if(nx*e[0]+ny*e[1]+nz*e[2]<=-.0001)continue;
     let x0=X0*d[i]+X1*d[i+1]+X2*d[i+2],y0=Y0*d[i]+Y1*d[i+1]+Y2*d[i+2],z0=Z0*d[i]+Z1*d[i+1]+Z2*d[i+2];
     let x1=X0*d[i+9]+X1*d[i+10]+X2*d[i+11],y1=Y0*d[i+9]+Y1*d[i+10]+Y2*d[i+11],z1=Z0*d[i+9]+Z1*d[i+10]+Z2*d[i+11];
@@ -53,19 +58,19 @@ class OrbitCpuEngine{
     const j=n*11;ax[j]=x0;ax[j+1]=y0;ax[j+2]=z0;ax[j+3]=x1;ax[j+4]=y1;ax[j+5]=z1;ax[j+6]=x2;ax[j+7]=y2;ax[j+8]=z2;ax[j+9]=A;ax[j+10]=1/A;
     const em=mesh.emission?mesh.emission[i/27]:null;cc[n]=shade(nx,ny,nz,e,d[i+6],d[i+7],d[i+8],cam.eclipse,em,cam.localLight||0,cam.lampPulse,cam.lampOverride);const mi=n*7;meta[mi]=nx;meta[mi+1]=ny;meta[mi+2]=nz;meta[mi+3]=d[i+6];meta[mi+4]=d[i+7];meta[mi+5]=d[i+8];meta[mi+6]=em===null?-1:em;n++;
    }
-   out={ax,cc,meta,n};if(mesh.cache.size>=4)mesh.cache.clear();mesh.cache.set(key,out);return out;
+   out={ax,cc,meta,n};if(hinge===noHinge){if(mesh.cache.size>=4)mesh.cache.clear();mesh.cache.set(key,out);}return out;
  }
  _draw(it,cam,pix,depth){
    if(!it||!it.mesh||!it.mesh.count||it.visible===false)return 0;
-   const mesh=it.mesh,p=it.pos||origin,sc=it.scale===undefined?defaults:typeof it.scale==='number'?[it.scale,it.scale,it.scale]:it.scale,rot=it.rotationY||0;
+   const mesh=it.mesh,p=it.pos||origin,sc=it.scale===undefined?defaults:typeof it.scale==='number'?[it.scale,it.scale,it.scale]:it.scale,rot=it.rotationY||0,hinge=hingeOf(it);
    const {W,H,scale:s,r,u,e,t,cx,cy}=cam;const px=p[0]-t[0],py=p[1]-t[1],pz=p[2]-t[2];
    const ox=cx+(r[0]*px+r[1]*py+r[2]*pz)*s,oy=cy-(u[0]*px+u[1]*py+u[2]*pz)*s,oz=e[0]*px+e[1]*py+e[2]*pz;
    const radius=mesh.radius*Math.max(Math.abs(sc[0]),Math.abs(sc[1]),Math.abs(sc[2]))*s+1;
    if(ox+radius<0||ox-radius>=W||oy+radius<0||oy-radius>=H){this._outside++;return 0;}
-   const sb=screenBox(mesh,sc,rot,cam,ox,oy,oz),br=sb.box;if(br[0]>br[2]||br[1]>br[3]){this._outside++;return 0;}
+   const sb=screenBox(hingeBounds(mesh,hinge),sc,rot,cam,ox,oy,oz),br=sb.box;if(br[0]>br[2]||br[1]>br[3]){this._outside++;return 0;}
    if(covered(depth,W,br[0],br[1],br[2],br[3],sb.zmax)){this._occludedItems++;return 0;}
    const localLight=lightValue(it.localLight),alarm=Number.isFinite(it.lampPulse),pulse=alarm?Math.round(lightValue(it.lampPulse)*16)/16:cam.lampPulse,litCam=localLight||alarm?{...cam,localLight,lampPulse:pulse,lampOverride:alarm,templateKey:cam.templateKey+'|L'+localLight+'|I'+pulse+'|A'+alarm}:cam;
-   const tpl=this._template(mesh,sc,rot,litCam),a=tpl.ax,cc=tpl.cc;let drawn=0;
+   const tpl=this._template(mesh,sc,rot,litCam,hinge),a=tpl.ax,cc=tpl.cc;let drawn=0;
    for(let n=0;n<tpl.n;n++){
     let j=n*11;if(a[j+9]*s*s<.008)continue;let x0=a[j]*s+ox,y0=a[j+1]*s+oy,z0=a[j+2]+oz,x1=a[j+3]*s+ox,y1=a[j+4]*s+oy,z1=a[j+5]+oz,x2=a[j+6]*s+ox,y2=a[j+7]*s+oy,z2=a[j+8]+oz;
     let xmin=Math.max(0,Math.ceil(Math.min(x0,x1,x2)-.5)),xmax=Math.min(W-1,Math.floor(Math.max(x0,x1,x2)-.5));
@@ -95,7 +100,7 @@ class OrbitCpuEngine{
   if(q)for(let y=q[1];y<=q[3];y++){let i=y*W+q[0],end=y*W+q[2]+1;for(;i<end;i++)this.baseColor[i]=colors[this.baseMaterial[i]];}
  }
  _restoreRect(q,W){if(!q)return;for(let y=q[1];y<=q[3];y++){const a=y*W+q[0],b=y*W+q[2]+1;this.color.set(this.baseColor.subarray(a,b),a);this.depth.set(this.baseDepth.subarray(a,b),a);}}
- _signature(it,night){if(!it||!it.mesh||it.visible===false)return '-';const sc=it.scale===undefined?defaults:typeof it.scale==='number'?[it.scale,it.scale,it.scale]:it.scale;return it.mesh.id+'|'+(it.pos||origin).join(',')+'|'+sc.join(',')+'|'+(it.rotationY||0)+'|'+lightValue(it.localLight)+'|'+(Number.isFinite(it.lampPulse)?Math.round(lightValue(it.lampPulse)*16)/16:'-');}
+ _signature(it,night){if(!it||!it.mesh||it.visible===false)return '-';const sc=it.scale===undefined?defaults:typeof it.scale==='number'?[it.scale,it.scale,it.scale]:it.scale;return it.mesh.id+'|'+(it.pos||origin).join(',')+'|'+sc.join(',')+'|'+(it.rotationY||0)+'|'+(it.hinge?it.hinge.axis.join(',')+':'+it.hinge.angle:'-')+'|'+lightValue(it.localLight)+'|'+(Number.isFinite(it.lampPulse)?Math.round(lightValue(it.lampPulse)*16)/16:'-');}
  render(list,camera){
    this.resize();const W=this.width,H=this.height;if(!this.image||this.baseW!==W||this.baseH!==H)this._alloc(W,H);
    const t=camera.target||origin,e=norm(camera.eye||[.4,.6,1]),r=norm(cross(Math.abs(e[1])>.9999?[0,0,1]:[0,1,0],e)),u=norm(cross(e,r)),scale=H/(2*Math.max(.01,camera.halfHeight||10)),cx=W*(1+(camera.xOffset||0))*.5,cy=H*.5;

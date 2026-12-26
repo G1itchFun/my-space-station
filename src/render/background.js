@@ -139,7 +139,7 @@ class OrbitBackground{
   }
   makeSky(){
     const c=this.sc,w=this.w,h=this.h,r=rand(124386),n=Math.floor(w*h/(370*4*(h/960)**2));
-    c.fillStyle=shade(0);c.fillRect(0,0,w,h);this.stars=[];
+    c.fillStyle=shade(0);c.fillRect(0,0,w,h);this.stars=[];this.skyPainted=false;this.lastMoonRect=null;this.lastStars=[];
     const sz=Math.max(1,Math.floor(h/1200));
     for(let i=0;i<n;i++){
       const x=Math.floor(r()*w),y=Math.floor(r()*h),z=r();
@@ -157,13 +157,13 @@ class OrbitBackground{
     const w=this.w,h=this.h,R=this.moonR,angle=-.84+t*.012,a=Math.max(w*.40,this.R*1.5),b=this.R*.88,u=a*Math.cos(angle),v=b*Math.sin(angle),tilt=-.16;
     const cx=Math.round(w*.5+u*Math.cos(tilt)-v*Math.sin(tilt)),cy=Math.round(h*.5+u*Math.sin(tilt)+v*Math.cos(tilt)),[lx,ly,lz]=OrbitBackground.sunAt(t);
     for(const [i,x,y,z,crater] of this.moonNormals){const light=x*lx+y*ly+z*lz;let tone=light>.65?4:light>.25?3:light>0?2:1;if(crater&&tone>1)tone--;const k=PAL[tone];this.moonPixels[i]=(255<<24)|(k<<16)|(k<<8)|k;}
-    this.mc.putImageData(this.moonImage,0,0);c.drawImage(this.moon,cx-R,cy-R);
+    this.mc.putImageData(this.moonImage,0,0);c.drawImage(this.moon,cx-R,cy-R);return [cx-R,cy-R,2*R+1,2*R+1];
   }
   makeSphere(){
     const R=Math.floor(this.h*.44),D=R*2+3,cap=D*D;
-    this.R=R;this.D=D;this.lastShift=NaN;this.lastCloudShift=NaN;this.lastLightTick=NaN;this.globe.width=this.globe.height=D;
+    this.R=R;this.D=D;this.lastShift=NaN;this.lastCloudShift=NaN;this.lastShiftFraction=NaN;this.lastCloudFraction=NaN;this.lastLightTick=NaN;this.lastClock=-Infinity;this.requestClock=NaN;this.slowCount=0;this.fastCount=0;this.slowMode=false;this.globe.width=this.globe.height=D;
     this.img=this.gc.createImageData(D,D);this.rgba=new Uint32Array(this.img.data.buffer);
-    this.indices=new Uint32Array(cap);this.mapIndices=new Uint32Array(cap);this.normals=new Uint32Array(cap);this.count=0;this.lighting=new Uint8Array(131072);this.lightNormals=new Float64Array(65536*4);for(let n=0;n<65536;n++){const x=(n>>8)/127.5-1,y=(n&255)/127.5-1,z=Math.sqrt(Math.max(0,1-x*x-y*y)),i=n*4;this.lightNormals[i]=x;this.lightNormals[i+1]=y;this.lightNormals[i+2]=z;this.lightNormals[i+3]=.82+.18*Math.min(1,z*4);}
+    this.indices=new Uint32Array(cap);this.mapIndices=new Uint32Array(cap);this.normals=new Uint32Array(cap);this.phaseDither=new Uint16Array(cap);this.count=0;this.lighting=new Uint8Array(131072);this.lightNormals=new Float64Array(65536*4);for(let n=0;n<65536;n++){const x=(n>>8)/127.5-1,y=(n&255)/127.5-1,z=Math.sqrt(Math.max(0,1-x*x-y*y)),i=n*4;this.lightNormals[i]=x;this.lightNormals[i+1]=y;this.lightNormals[i+2]=z;this.lightNormals[i+3]=.82+.18*Math.min(1,z*4);}
     this.lut=new Uint32Array(16*4*16);
     const colors=[[39,51,64],[48,62,76],[55,70,83],[66,83,92],[75,94,84],[84,101,91],[95,108,94],[105,113,98],[111,112,91],[125,120,102],[108,111,106],[158,166,168],[108,118,112]];
     for(let l=0;l<16;l++)for(let k=0;k<16;k++)for(let cv=0;cv<4;cv++){
@@ -178,39 +178,44 @@ class OrbitBackground{
       const lat=Math.asin(Math.max(-1,Math.min(1,yy)))*180/Math.PI,lon=Math.atan2(xx,z)*180/Math.PI;
       const mx=(lon+180)*MW/360,my=Math.max(0,Math.min(MH-1,Math.floor((90-lat)*MH/180)));
       const n=this.count++;this.indices[n]=y*D+x;this.mapIndices[n]=my*MW*2+Math.min(MW-1,Math.floor(mx));
-      this.normals[n]=(Math.round((dx+1)*127.5)<<8)|Math.round((dy+1)*127.5)|(((x+y)&1)<<16);
+      this.normals[n]=(Math.round((dx+1)*127.5)<<8)|Math.round((dy+1)*127.5)|(((x+y)&1)<<16);const a=(x*73+y*151+(x^y)*29)&255,b=(x*181+y*91+(x+y)*17)&255;this.phaseDither[n]=a|(b<<8);
     }
   }
-  render(t=0){
+  render(t=0,clock=NaN,force=false,targetFps=30){
     const changed=this.resize();t=Number.isFinite(t)?t:0;
-    if(!changed&&t>=this.lastComposite&&t-this.lastComposite<.070)return;
-    this.lastComposite=t;
-    const tick=Math.floor(t*4),qt=tick/4;
-    const shift=((Math.floor(-50*MW/360+qt*6.4)%MW)+MW)%MW;
-    const cshift=((Math.floor(-50*MW/360+qt*8.5+71)%MW)+MW)%MW;
-    if(shift!==this.lastShift||cshift!==this.lastCloudShift||tick!==this.lastLightTick){
-      this.lastShift=shift;this.lastCloudShift=cshift;this.lastLightTick=tick;
-      const {count,indices,mapIndices,normals,lighting,lut,rgba,atlas}=this,{world,cloud}=atlas;
-      const sun=OrbitBackground.sunAt(qt);
-      for(let n=0;n<65536;n++){
-        const i=n*4,nrm=this.lightNormals;
-        const diffuse=nrm[i]*sun[0]+nrm[i+1]*sun[1]+nrm[i+2]*sun[2];
-        const a=Math.max(0,Math.min(1,(diffuse+.13)/.26)),twilight=a*a*(3-2*a);
-        const light=(.35+.65*Math.max(0,diffuse))*twilight*nrm[i+3]*15;
-        lighting[n]=Math.max(0,Math.min(15,Math.round(light-.24)));
-        lighting[n|65536]=Math.max(0,Math.min(15,Math.round(light+.24)));
+    const timed=Number.isFinite(clock),baseInterval=1000/Math.max(1,Math.min(30,Number(targetFps)||30));
+    if(changed||force){this.requestClock=NaN;this.slowCount=0;this.fastCount=0;this.slowMode=false;}
+    if(timed){const dt=clock-this.requestClock;this.requestClock=clock;if(Number.isFinite(dt)&&dt>0&&dt<2000){if(dt>baseInterval*1.55){this.slowCount++;this.fastCount=0;}else if(dt<baseInterval*1.24){this.fastCount++;this.slowCount=0;}else{this.fastCount=0;this.slowCount=0;}if(this.slowCount>=6)this.slowMode=true;if(this.fastCount>=12)this.slowMode=false;}}
+    const interval=baseInterval*(this.slowMode?2:1);
+    if(!changed&&!force&&t>=this.lastComposite){
+      if(timed&&clock>=this.lastClock&&clock-this.lastClock<interval-1.5)return;
+      if(!timed&&t===this.lastComposite)return;
+    }
+    this.lastComposite=t;if(timed)this.lastClock=clock;
+    const tick=Math.floor(t*30),qt=tick/30,raw=-50*MW/360+t*6.4,rawCloud=-50*MW/360+t*8.5+71,base=Math.floor(raw),baseCloud=Math.floor(rawCloud);
+    const shift=((base%MW)+MW)%MW,cshift=((baseCloud%MW)+MW)%MW,sf=Math.floor((raw-base)*256),cf=Math.floor((rawCloud-baseCloud)*256);
+    const lightChanged=tick!==this.lastLightTick,textureChanged=shift!==this.lastShift||cshift!==this.lastCloudShift||sf!==this.lastShiftFraction||cf!==this.lastCloudFraction;
+    if(lightChanged||textureChanged){
+      this.lastShift=shift;this.lastCloudShift=cshift;this.lastShiftFraction=sf;this.lastCloudFraction=cf;this.lastLightTick=tick;
+      const {count,indices,mapIndices,normals,phaseDither,lighting,lut,rgba,atlas}=this,{world,cloud}=atlas;
+      if(lightChanged){
+        const sun=OrbitBackground.sunAt(qt),nrm=this.lightNormals;
+        for(let n=0;n<65536;n++){
+          const i=n*4,diffuse=nrm[i]*sun[0]+nrm[i+1]*sun[1]+nrm[i+2]*sun[2],q=(diffuse+.13)/.26,a=q<0?0:q>1?1:q,twilight=a*a*(3-2*a),light=(.35+.65*(diffuse>0?diffuse:0))*twilight*nrm[i+3]*15,l=(light+.26)|0,h=(light+.74)|0;
+          lighting[n]=l<0?0:l>15?15:l;lighting[n|65536]=h<0?0:h>15?15:h;
+        }
       }
       for(let i=0;i<count;i++){
-        const m=mapIndices[i];rgba[indices[i]]=lut[lighting[normals[i]]*64+world[m+shift]*4+cloud[m+cshift]];
+        const m=mapIndices[i],d=phaseDither[i],a=shift+((d&255)<sf?1:0),b=cshift+((d>>8)<cf?1:0);rgba[indices[i]]=lut[lighting[normals[i]]*64+world[m+a]*4+cloud[m+b]];
       }
       this.gc.putImageData(this.img,0,0);
     }
-    const c=this.bc,w=this.w,h=this.h;c.drawImage(this.sky,0,0);
-    for(const s of this.stars){if(Math.sin(t*.6+s.phase)<.25)continue;c.fillStyle=shade(4);c.fillRect(s.x,s.y,s.sz,s.sz);c.fillStyle=shade(2);c.fillRect(s.x-s.sz,s.y,s.sz,s.sz);c.fillRect(s.x+s.sz,s.y,s.sz,s.sz);c.fillRect(s.x,s.y+s.sz,s.sz,s.sz);c.fillRect(s.x,s.y-s.sz,s.sz,s.sz);}
-    this.drawMoon(c,t);
+    const c=this.ctx,w=this.w,h=this.h;c.setTransform(1,0,0,1,0,0);c.imageSmoothingEnabled=false;
+    const restore=q=>{if(!q)return;const x=Math.max(0,q[0]),y=Math.max(0,q[1]),rw=Math.min(w,q[0]+q[2])-x,rh=Math.min(h,q[1]+q[3])-y;if(rw>0&&rh>0)c.drawImage(this.sky,x,y,rw,rh,x,y,rw,rh);};
+    if(!this.skyPainted){c.drawImage(this.sky,0,0);this.skyPainted=true;}else{restore(this.lastMoonRect);for(const q of this.lastStars)restore(q);}
+    this.lastStars=[];for(const s of this.stars){if(Math.sin(t*.6+s.phase)<.25)continue;c.fillStyle=shade(4);c.fillRect(s.x,s.y,s.sz,s.sz);c.fillStyle=shade(2);c.fillRect(s.x-s.sz,s.y,s.sz,s.sz);c.fillRect(s.x+s.sz,s.y,s.sz,s.sz);c.fillRect(s.x,s.y+s.sz,s.sz,s.sz);c.fillRect(s.x,s.y-s.sz,s.sz,s.sz);this.lastStars.push([s.x-s.sz,s.y-s.sz,3*s.sz,3*s.sz]);}
+    this.lastMoonRect=this.drawMoon(c,t);
     const px=Math.round(w*.5),py=Math.round(h*.5);c.drawImage(this.globe,px-Math.floor(this.D/2),py-Math.floor(this.D/2));
-    this.ctx.setTransform(1,0,0,1,0,0);this.ctx.imageSmoothingEnabled=false;
-    this.ctx.drawImage(this.buf,0,0,this.canvas.width,this.canvas.height);
   }
 }
 window.OrbitBackground=OrbitBackground;
