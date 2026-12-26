@@ -1,7 +1,8 @@
 {
-  "title": "Orbital Workshop V7",
+  "title": "Orbital Workshop 1.0.0",
   "type": "web",
   "file": "index.html",
-  "description": "Offline procedural 3D space-station wallpaper by G1itchFun. Licensed GPL-3.0-only.",
-  "preview": "preview.png"
+  "description": "Offline procedural 3D space-station wallpaper by G1itchFun. Version 1.0.0. Licensed GPL-3.0-only.",
+  "preview": "preview.png",
+  "version": "1.0.0"
 }
